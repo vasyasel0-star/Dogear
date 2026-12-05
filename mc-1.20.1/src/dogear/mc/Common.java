@@ -22,6 +22,8 @@ public final class Common {
     public static final KeyMapping OPEN = key("open", GLFW.GLFW_KEY_N);
     public static final KeyMapping HIDE = key("hide", GLFW.GLFW_KEY_H);
     public static final KeyMapping MARK = key("mark", GLFW.GLFW_KEY_B);
+    public static final KeyMapping QUICK = key("quick", GLFW.GLFW_KEY_J);
+    public static final KeyMapping CHECK = key("check", GLFW.GLFW_KEY_V);
 
     static Platform platform;
     private static Dogear dogear;
@@ -45,6 +47,8 @@ public final class Common {
         Minecraft mc = Minecraft.getInstance();
         dogear().tick();
         while (OPEN.consumeClick()) if (mc.screen == null) mc.setScreen(new BookScreen(null));
+        while (QUICK.consumeClick()) if (mc.screen == null && mc.player != null) mc.setScreen(new BookScreen(null, true));
+        while (CHECK.consumeClick()) if (mc.screen == null) dogear().checkNext(Screen.hasShiftDown());
         while (HIDE.consumeClick()) dogear().widgetsHidden = !dogear().widgetsHidden;
         while (MARK.consumeClick()) {
             if (dogear().markPosition() && mc.player != null) {

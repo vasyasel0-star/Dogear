@@ -14,10 +14,13 @@ public class BookScreen extends Screen {
     private final Screen parent;
     private final Dogear dogear = Common.dogear();
 
-    public BookScreen(Screen parent) {
+    public BookScreen(Screen parent) { this(parent, false); }
+
+    /** quick = маленькое поле быстрой заметки вместо книжки. */
+    public BookScreen(Screen parent, boolean quick) {
         super(Component.literal("Dogear"));
         this.parent = parent;
-        dogear.open();
+        if (quick) dogear.openQuick(); else dogear.open();
     }
 
     @Override public boolean isPauseScreen() { return false; }
@@ -67,8 +70,13 @@ public class BookScreen extends Screen {
 
     @Override public boolean keyPressed(int code, int scan, int modifiers) {
         if (code == GLFW.GLFW_KEY_ESCAPE && dogear.closeMenu()) return true;
+        if (code == GLFW.GLFW_KEY_F && hasControlDown() && !dogear.isQuick()) {
+            dogear.openSearch();
+            return true;
+        }
         if (dogear.typing()) {
             dogear.key(map(code), hasShiftDown());
+            if (dogear.wantsClose()) onClose();
             return true;
         }
         if (code == GLFW.GLFW_KEY_ESCAPE || Common.OPEN.matches(code, scan)) {

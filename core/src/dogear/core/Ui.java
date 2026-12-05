@@ -61,7 +61,7 @@ class Ui {
 
     /** Перенос по словам. Возвращает начала строк, чтобы правильно ставить курсор. */
     static List<int[]> wrap(Gfx g, String s, int max) {
-        String key = max + "|" + s;
+        String key = max + "|" + g.width("WWW") + "|" + s;
         List<int[]> cached = WRAPS.get(key);
         if (cached == null) {
             if (WRAPS.size() > 2000) WRAPS.clear();
@@ -164,9 +164,26 @@ class Ui {
         }
     }
 
+    /** Лупа 11x11: круглое стекло, внутри просвет, наискосок ручка. */
+    static void magnifier(Gfx g, int x, int y, int c, int glass) {
+        round(g, x, y, 8, 8, 4, c);
+        round(g, x + 1, y + 1, 6, 6, 3, glass);
+        g.fill(x + 2, y + 2, x + 4, y + 3, 0x80FFFFFF);
+        for (int i = 0; i < 4; i++) g.fill(x + 6 + i, y + 6 + i, x + 8 + i, y + 8 + i, c);
+    }
+
+    /** Три ползунка: значок настроек. */
+    static void sliders(Gfx g, int x, int y, int c, int glass) {
+        int[] knob = {6, 1, 4};
+        for (int i = 0; i < 3; i++) {
+            g.fill(x, y + i * 4 + 1, x + 10, y + i * 4 + 2, c);
+            round(g, x + knob[i], y + i * 4, 4, 4, 2, c);
+        }
+    }
+
     /** Значок книжки с закладкой (для кнопки в меню паузы). */
     static void icon(Gfx g, int x, int y) {
-        round(g, x, y, 12, 14, 3, Theme.LEATHER);
+        round(g, x, y, 12, 14, 3, Theme.leather());
         round(g, x + 3, y + 2, 8, 10, 1, Theme.PAPER);
         g.fill(x + 7, y + 2, x + 9, y + 8, Theme.ACCENT);
         g.fill(x + 1, y + 2, x + 2, y + 12, Theme.GOLD);

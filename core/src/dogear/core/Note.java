@@ -7,6 +7,7 @@ import java.util.List;
 public class Note {
     public String title = "";
     public int color;
+    public boolean quick;   // блокнот быстрых заметок
     public boolean bookmark, draft, numbered, pinned, collapsed;
     public int x = 8, y = 40, w = 110, h = 70;
     public float scale = 0.75f;

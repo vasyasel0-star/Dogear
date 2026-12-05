@@ -6,7 +6,7 @@ import java.nio.file.*;
 
 /** Положение и размер книжки, общие для всех миров. */
 class Window {
-    int x = 10000, y = 20, w = 210, h = 160;
+    int x = 10000, y = 20, w = 230, h = 160;
     float scale = 0.85f;
     boolean hideList;
     private transient Path file;
@@ -25,7 +25,7 @@ class Window {
     /** Не даёт окну уехать за экран. */
     void fit(int sw, int sh) {
         scale = Math.max(0.5f, Math.min(1.5f, scale));
-        w = Math.max(150, Math.min(w, Math.max(150, (int) (sw / scale) - 18)));
+        w = Math.max(170, Math.min(w, Math.max(170, (int) (sw / scale) - 18)));
         h = Math.max(90, Math.min(h, Math.max(90, (int) (sh / scale) - 28)));
         int m = Math.round(8 * scale), tail = Math.round(18 * scale);
         x = Math.max(m, Math.min(x, sw - Math.round(w * scale) - m));

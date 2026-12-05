@@ -25,6 +25,8 @@ public class DogearFabric implements ClientModInitializer {
         KeyBindingHelper.registerKeyBinding(Common.OPEN);
         KeyBindingHelper.registerKeyBinding(Common.HIDE);
         KeyBindingHelper.registerKeyBinding(Common.MARK);
+        KeyBindingHelper.registerKeyBinding(Common.QUICK);
+        KeyBindingHelper.registerKeyBinding(Common.CHECK);
         HudRenderCallback.EVENT.register((graphics, delta) -> Common.hud(graphics));
         ClientTickEvents.END_CLIENT_TICK.register(client -> Common.tick());
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(Common::join));

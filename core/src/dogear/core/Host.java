@@ -7,4 +7,10 @@ public interface Host {
     String position();
     String clipboard();
     void clipboard(String s);
+    /** Название клавиши, назначенной на действие: open, hide, mark, quick, check. */
+    String key(String action);
+    /** Звук интерфейса: flip, open, tick, done. Громкость 0..1. */
+    void sound(String name, float volume);
+    /** Короткое сообщение над панелью предметов. */
+    void message(String text);
 }

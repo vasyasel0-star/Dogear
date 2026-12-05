@@ -30,6 +30,8 @@ final class Client {
             e.register(Common.OPEN);
             e.register(Common.HIDE);
             e.register(Common.MARK);
+            e.register(Common.QUICK);
+            e.register(Common.CHECK);
         });
         modBus.addListener((RegisterGuiOverlaysEvent e) ->
                 e.registerAboveAll("widgets", (gui, graphics, partial, w, h) -> Common.hud(graphics)));

@@ -16,6 +16,18 @@ public class Dogear {
     private final Ui ui = new Ui();
 
     private final Window win;
+    private final Settings set;
+    private static final int TX = 52;   // где в шапке начинается название
+    private static final String[] TOUR = {"tour_rmb", "tour_wheel", "tour_pin", "tour_search", "tour_keys"};
+
+    // поиск, быстрая заметка (общее поле ввода), настройки, подсказки, перелистывание
+    private boolean searching, quickMode, settingsOpen;
+    private String query = "", quickText = "";
+    private int fcur, searchSel, searchScroll, searchVisible = 5, tour = -1;
+    private final List<Object[]> hits = new ArrayList<>();   // {Note, Line или null для названия}
+    private Line revealLine, hitLine;
+    private long hitUntil, flipAt;
+    private final java.util.ArrayDeque<Object[]> checked = new java.util.ArrayDeque<>();
     public boolean widgetsHidden;
 
     // редактирование: строка, заголовок (editLine == null) или ничего (editing == false)
@@ -44,6 +56,8 @@ public class Dogear {
         this.host = host;
         this.global = new Shelf(configDir.resolve("global.json"));
         this.win = Window.load(configDir.resolve("book.json"));
+        this.set = Settings.load(configDir.resolve("settings.json"));
+        Theme.cover = set.cover;
     }
 
     // ---------- мир ----------
@@ -88,6 +102,7 @@ public class Dogear {
         global.save();
         if (world != null) world.save();
         win.save();
+        set.save();
     }
 
     /** Вызывать каждый тик: автосохранение через секунду после последней правки. */
@@ -103,10 +118,34 @@ public class Dogear {
     public void open() {
         openedAt = System.currentTimeMillis();
         closeRequested = false;
+        quickMode = false;
+        searching = false;
+        settingsOpen = false;
+        if (!set.tourDone && tour < 0) tour = 0;
+        snd("open");
     }
+
+    /** Маленькое поле быстрой заметки без книжки. */
+    public void openQuick() {
+        closeRequested = false;
+        quickMode = true;
+        quickText = "";
+        fcur = 0;
+        searching = false;
+        settingsOpen = false;
+        stopEdit();
+        menu = null;
+    }
+
+    public boolean isQuick() { return quickMode; }
+
+    private void snd(String name) { if (set.sounds && set.volume > 0) host.sound(name, set.volume / 100f); }
 
     public void close() {
         menu = null;
+        quickMode = false;
+        searching = false;
+        settingsOpen = false;
         stopEdit();
         drag = null;
         dragMode = 0;
@@ -115,7 +154,7 @@ public class Dogear {
 
     public boolean wantsClose() { return closeRequested; }
 
-    public boolean typing() { return editing; }
+    public boolean typing() { return editing || searching || quickMode; }
 
     private Note newNote() {
         Note n = new Note();
@@ -131,9 +170,11 @@ public class Dogear {
     }
 
     private void select(Note n) {
+        boolean change = n != selected;
         stopEdit();
         selected = n;
         scroll = 0;
+        if (change && n != null) { flipAt = System.currentTimeMillis(); snd("flip"); }
     }
 
     private void edit(Note n, Line l, int at) {
@@ -224,45 +265,229 @@ public class Dogear {
         changed(n);
     }
 
+    // ---------- поиск ----------
+
+    public void openSearch() {
+        if (quickMode) return;
+        stopEdit();
+        menu = null;
+        settingsOpen = false;
+        searching = true;
+        query = "";
+        fcur = 0;
+        runSearch();
+    }
+
+    private void runSearch() {
+        hits.clear();
+        searchSel = 0;
+        searchScroll = 0;
+        String q = query.trim().toLowerCase(java.util.Locale.ROOT);
+        if (q.isEmpty()) return;
+        List<Shelf> order = new ArrayList<>();
+        if (world != null) order.add(world);
+        order.add(global);
+        for (Shelf sh : order) for (Note n : sh.notes) {
+            if (n.title.toLowerCase(java.util.Locale.ROOT).contains(q)) hits.add(new Object[]{n, null});
+            for (Line l : n.lines) {
+                if (hits.size() >= 200) return;
+                if (l.text.toLowerCase(java.util.Locale.ROOT).contains(q)) hits.add(new Object[]{n, l});
+            }
+        }
+    }
+
+    private void openHit(int i) {
+        if (i < 0 || i >= hits.size()) return;
+        Note n = (Note) hits.get(i)[0];
+        Line l = (Line) hits.get(i)[1];
+        searching = false;
+        globalTab = owner(n) == global;
+        select(n);
+        if (l != null) { revealLine = l; hitLine = l; hitUntil = System.currentTimeMillis() + 2000; }
+    }
+
+    private void keepHitVisible() {
+        if (searchSel < searchScroll) searchScroll = searchSel;
+        if (searchSel >= searchScroll + searchVisible) searchScroll = searchSel - searchVisible + 1;
+    }
+
+    // ---------- общее поле ввода (поиск и быстрая заметка) ----------
+
+    private String ftext() { return quickMode ? quickText : query; }
+
+    private void fset(String v) {
+        if (quickMode) quickText = v; else { query = v; runSearch(); }
+    }
+
+    private void finsert(String add) {
+        String v = ftext();
+        int room = (quickMode ? 300 : 60) - v.length();
+        if (room <= 0 || add.isEmpty()) return;
+        if (add.length() > room) add = add.substring(0, room);
+        fset(v.substring(0, fcur) + add + v.substring(fcur));
+        fcur += add.length();
+    }
+
+    private boolean fieldKey(Key k) {
+        String v = ftext();
+        fcur = Math.max(0, Math.min(fcur, v.length()));
+        switch (k) {
+            case LEFT -> fcur = Math.max(0, fcur - 1);
+            case RIGHT -> fcur = Math.min(v.length(), fcur + 1);
+            case HOME -> fcur = 0;
+            case END -> fcur = v.length();
+            case BACKSPACE -> { if (fcur > 0) { fset(v.substring(0, fcur - 1) + v.substring(fcur)); fcur--; } }
+            case DELETE -> { if (fcur < v.length()) fset(v.substring(0, fcur) + v.substring(fcur + 1)); }
+            case PASTE -> finsert(host.clipboard().replace("\r", "").replace("\n", " ").replace("\t", " ").replace("§", ""));
+            case COPY -> host.clipboard(v);
+            case ESCAPE -> { if (quickMode) closeRequested = true; else searching = false; }
+            case ENTER -> { if (quickMode) submitQuick(); else openHit(searchSel); }
+            case UP -> { if (searching && searchSel > 0) { searchSel--; keepHitVisible(); } }
+            case DOWN -> { if (searching && searchSel + 1 < hits.size()) { searchSel++; keepHitVisible(); } }
+            default -> { }
+        }
+        return true;
+    }
+
+    /** Быстрая заметка уходит в блокнот «Быстрые заметки» текущего мира (или в общий, если мира нет). */
+    private void submitQuick() {
+        String t = quickText.trim();
+        if (t.isEmpty()) { closeRequested = true; return; }
+        Shelf sh = world != null ? world : global;
+        Note n = null;
+        for (Note c : sh.notes) if (c.quick) { n = c; break; }
+        if (n == null) {
+            n = new Note();
+            n.quick = true;
+            n.title = host.tr("quick_title");
+            n.color = 3;
+            sh.notes.add(n);
+        }
+        n.lines.add(new Line(t));
+        changed(n);
+        host.message(host.tr("quick_saved") + " " + n.title);
+        snd("tick");
+        quickText = "";
+        closeRequested = true;
+    }
+
+    // ---------- галочка без открытия книжки ----------
+
+    private static String clip(String s) { return s.length() > 32 ? s.substring(0, 31) + ".." : s; }
+
+    /** Отмечает следующий невыполненный пункт на закреплённом блокноте; undo снимает последнюю отметку. */
+    public void checkNext(boolean undo) {
+        if (undo) {
+            while (!checked.isEmpty()) {
+                Object[] c = checked.pop();
+                Note n = (Note) c[0];
+                Line l = (Line) c[1];
+                if (l.done && n.lines.contains(l)) {
+                    l.done = false;
+                    changed(n);
+                    snd("tick");
+                    host.message(host.tr("check_undo") + ": " + clip(l.text));
+                    return;
+                }
+            }
+            host.message(host.tr("undo_none"));
+            return;
+        }
+        List<Shelf> order = new ArrayList<>();
+        if (world != null) order.add(world);
+        order.add(global);
+        for (Shelf sh : order) for (Note n : sh.notes) {
+            if (!n.pinned) continue;
+            for (Line l : n.lines) {
+                if (l.done || l.text.isEmpty()) continue;
+                l.done = true;
+                changed(n);
+                checked.push(new Object[]{n, l});
+                if (checked.size() > 50) checked.removeLast();
+                snd("done");
+                host.message(host.tr("check_done") + ": " + clip(l.text));
+                return;
+            }
+        }
+        host.message(host.tr("check_none"));
+    }
+
+    // ---------- подсказки ----------
+
+    private String tip(String key) {
+        String t = host.tr(key);
+        for (String a : new String[]{"open", "quick", "check", "mark", "hide"}) t = t.replace("{" + a + "}", host.key(a));
+        return t;
+    }
+
+    private void endTour() {
+        tour = -1;
+        set.tourDone = true;
+        set.touch();
+    }
+
     // ---------- отрисовка ----------
 
     public void renderIcon(Gfx g, int x, int y) { Ui.icon(g, x, y); }
 
     /** HUD во время игры. */
-    public void renderHud(Gfx g, int w, int h) {
+    public void renderHud(Gfx raw, int w, int h) {
+        Gfx g = new FontGfx(raw, set.font / 100f);
         screenW = w; screenH = h;
         if (!widgetsHidden) drawWidgets(g, null);
+        if (!set.tourDone) {
+            String t = tip("hud_hint");
+            int tw = g.width(t) + 10, x = (w - tw) / 2;
+            Ui.round(g, x, 4, tw, 14, 4, 0xC0000000 | (Theme.dark() & 0xFFFFFF));
+            g.text(t, x + 5, 7, Theme.CREAM);
+        }
     }
 
     /** Открытый режим: книжка, редактируемые виджеты и всплывающее меню. */
-    public void renderScreen(Gfx g, int w, int h, int mx, int my) {
+    public void renderScreen(Gfx raw, int w, int h, int mx, int my) {
+        Gfx g = new FontGfx(raw, set.font / 100f);
         screenW = w; screenH = h;
         ui.clear();
         ui.mx = mx; ui.my = my;
         widgetBoxes.clear();
         widgetNotes.clear();
-        if (!widgetsHidden) drawWidgets(g, ui);
-        drawBook(g);
-        ui.reset();
-        if (menu != null) drawMenu(g);
-        String hint = menu == null ? ui.hint() : null;
+        if (quickMode) {
+            drawQuick(g);
+        } else {
+            if (!widgetsHidden) drawWidgets(g, ui);
+            drawBook(g);
+            ui.reset();
+            if (tour >= 0) drawTour(g);
+            if (menu != null) drawMenu(g);
+        }
+        String hint = menu == null && !quickMode ? ui.hint() : null;
         if (hint != null) {
             int tw = g.width(hint) + 8;
             int x = Math.max(0, Math.min(mx + 8, w - tw)), y = Math.min(my + 10, h - 14);
-            Ui.round(g, x, y, tw, 14, 4, Theme.LEATHER_DARK);
+            Ui.round(g, x, y, tw, 14, 4, Theme.dark());
             g.text(hint, x + 4, y + 3, Theme.CREAM);
         }
     }
 
     private void button(Gfx g, int x, int y, int w, String label, int color, String hint, Ui.Click c) {
-        boolean dark = color == Theme.ACCENT || color == Theme.LEATHER_LIGHT || color == Theme.GOLD;
+        boolean dark = color == Theme.ACCENT || color == Theme.light() || color == Theme.GOLD;
         boolean hover = ui.over(x, y, w, 13);
         Ui.round(g, x, y + 1, w, 13, 4, 0x40200C00);
         Ui.round(g, x, y, w, 13, 4, color);
         if (hover) Ui.round(g, x, y, w, 13, 4, 0x30FFFFFF);
-        int ink = color == Theme.GOLD ? Theme.LEATHER_DARK : dark ? Theme.CREAM : Theme.TEXT;
+        int ink = color == Theme.GOLD ? Theme.dark() : dark ? Theme.CREAM : Theme.TEXT;
         g.text(label, x + (w - g.width(label)) / 2, y + 3, ink);
         ui.area(x, y, w, 13, hint == null ? null : host.tr(hint), c);
+    }
+
+    /** Золотой значок прямо на обложке: при наведении светлеет и получает подложку. */
+    private void headIcon(Gfx g, int x, String hint, boolean active, Ui.Click c, boolean lens) {
+        boolean hover = ui.over(x, 3, 14, 14);
+        if (hover || active) Ui.round(g, x, 3, 14, 14, 4, active ? 0x50000000 : 0x30FFFFFF);
+        int ink = hover || active ? Theme.CREAM : Theme.GOLD;
+        if (lens) Ui.magnifier(g, x + 2, 5, ink, Theme.light());
+        else Ui.sliders(g, x + 2, 5, ink, Theme.light());
+        ui.area(x, 3, 14, 14, host.tr(hint), c);
     }
 
     private void drawBook(Gfx g) {
@@ -280,9 +505,9 @@ public class Dogear {
         // тень, кожаная обложка, строчка и стопка страниц
         Ui.round(g, -5, -1, w + 15, h + 12, 12, 0x28000000);
         Ui.round(g, -6, -3, w + 14, h + 12, 11, 0x38000000);
-        Ui.round(g, -7, -5, w + 14, h + 12, 10, Theme.LEATHER_DARK);
-        Ui.round(g, -6, -5, w + 12, h + 10, 9, Theme.LEATHER);
-        Ui.round(g, -5, -4, w + 10, 22, 8, Theme.LEATHER_LIGHT);
+        Ui.round(g, -7, -5, w + 14, h + 12, 10, Theme.dark());
+        Ui.round(g, -6, -5, w + 12, h + 10, 9, Theme.leather());
+        Ui.round(g, -5, -4, w + 10, 22, 8, Theme.light());
         Ui.stitches(g, -4, -3, w + 3, h + 4, 0x90E0B65C);
         if (selected != null) Ui.ribbon(g, w - 38, h - 4, 15, Theme.TABS[selected.color]);
         Ui.round(g, -1, 19, w + 2, h - 17, 6, Theme.PAPER_EDGE);
@@ -302,6 +527,8 @@ public class Dogear {
         // шапка: за неё таскаем
         ui.area(-7, -5, w + 14, 24, null, (mx, my, b) -> { dragMode = 1; drag = null; grabX = mx - win.x; grabY = my - win.y; });
         button(g, 3, 3, 14, "≡", Theme.BUTTON, "toggle_list", (a, b, c) -> { win.hideList = !win.hideList; win.touch(); });
+        headIcon(g, 19, "search", searching, (a, b, c) -> openSearch(), true);
+        headIcon(g, 35, "settings", settingsOpen, (a, b, c) -> { settingsOpen = !settingsOpen; searching = false; stopEdit(); }, false);
         button(g, w - 17, 3, 14, "x", Theme.BUTTON, "close", (a, b, c) -> closeRequested = true);
         int right = w - 20;
         if (selected != null) {
@@ -313,16 +540,16 @@ public class Dogear {
             button(g, right - pw, 3, pw, pin, n.pinned ? Theme.GOLD : Theme.BUTTON, "pin", (a, b, c) -> togglePin(n));
             right -= pw + 3;
             boolean titleEdit = editing && editNote == n && editLine == null;
-            int max = right - 22, from = 0;
+            int max = right - TX, from = 0;
             if (titleEdit) while (from < cursor && g.width(n.title.substring(from, cursor)) > max - 2) from++;
-            g.text(Ui.fit(g, n.title.substring(from), max), 22, 6, Theme.CREAM);
+            g.text(Ui.fit(g, n.title.substring(from), max), TX, 6, Theme.CREAM);
             if (titleEdit && blink()) {
-                int cx = 22 + g.width(n.title.substring(from, cursor));
+                int cx = TX + g.width(n.title.substring(from, cursor));
                 g.fill(cx, 4, cx + 1, 15, Theme.CREAM);
             }
-            ui.area(21, 3, max, 13, host.tr("rename"), (a, b, c) -> edit(n, null, n.title.length()));
+            ui.area(TX - 1, 3, max, 13, host.tr("rename"), (a, b, c) -> edit(n, null, n.title.length()));
         } else {
-            g.text("Dogear", 22, 6, Theme.GOLD);
+            g.text("Dogear", TX, 6, Theme.GOLD);
         }
 
         if (left > 0) drawList(g, left, 19, h);
@@ -332,17 +559,165 @@ public class Dogear {
             button(g, left + (w - left - bw) / 2, h / 2, bw, "+ " + host.tr("new_note"), Theme.ACCENT, null, (a, b, c) -> newNote());
         }
 
+        if (set.anim) drawFlip(g, left, w, h);
+        if (settingsOpen) drawSettings(g, w, h);
+        else if (searching) drawSearch(g, w, h);
+
         if (trashNote != null || trashLine != null) {
             int bw = g.width(host.tr("undo")) + 10;
             button(g, w - bw - 14, h - 17, bw, host.tr("undo"), Theme.ACCENT, null, (a, b, c) -> undo());
         }
-        Ui.grip(g, w, h, Theme.LEATHER);
+        Ui.grip(g, w, h, Theme.leather());
         ui.area(w - 11, h - 11, 12, 12, host.tr("resize"), (mx, my, b) -> {
             dragMode = 2; drag = null;
             grabX = Math.round(win.w * win.scale) - mx; grabY = Math.round(win.h * win.scale) - my;
         });
         ui.reset();
         g.pop();
+    }
+
+    // ---------- поиск, настройки, быстрая заметка, подсказки, листание ----------
+
+    private void drawFlip(Gfx g, int left, int w, int h) {
+        float t = (System.currentTimeMillis() - flipAt) / 280f;
+        if (flipAt == 0 || t >= 1f) return;
+        float e = t * t * (3 - 2 * t);
+        int x0 = left + 2, width = w - 1 - x0, cover = Math.round(width * (1 - e));
+        if (cover <= 2) return;
+        g.fill(x0, 20, x0 + cover, h - 1, Theme.PAPER);
+        for (int y = 31; y < h - 1; y += ROW) g.fill(x0 + 4, y, x0 + cover - 4, y + 1, Theme.RULE);
+        for (int i = 0; i < 6; i++) g.fill(x0 + cover + i, 20, x0 + cover + i + 1, h - 1, (0x38 - i * 9) << 24 | 0x5A3818);
+        g.fill(x0 + cover - 1, 20, x0 + cover, h - 1, Theme.PAPER_EDGE);
+    }
+
+    private void field(Gfx g, int x, int y, int w, String text, String placeholder) {
+        Ui.round(g, x, y - 3, w, 13, 3, 0xFFFFF8E6);
+        int max = w - 8, from = 0;
+        fcur = Math.max(0, Math.min(fcur, text.length()));
+        while (from < fcur && g.width(text.substring(from, fcur)) > max - 2) from++;
+        if (text.isEmpty()) g.text(Ui.fit(g, placeholder, max), x + 4, y, Theme.FADED);
+        else g.text(Ui.fit(g, text.substring(from), max), x + 4, y, Theme.TEXT);
+        if (blink()) {
+            int cx = x + 4 + g.width(text.substring(from, fcur));
+            g.fill(cx, y - 1, cx + 1, y + 9, Theme.ACCENT);
+        }
+    }
+
+    private void drawSearch(Gfx g, int w, int h) {
+        Ui.round(g, 0, 19, w, h - 19, 5, Theme.PAPER);
+        ui.area(0, 19, w, h - 19, null, (a, b, c) -> { });
+        field(g, 5, 25, w - 28, query, host.tr("search_placeholder"));
+        button(g, w - 19, 22, 13, "x", Theme.BUTTON, "search_close", (a, b, c) -> searching = false);
+        int y = 40;
+        if (query.trim().isEmpty()) {
+            String help = host.tr("search_help");
+            int ly = y;
+            for (int[] part : Ui.wrap(g, help, w - 16)) {
+                if (ly + 9 > h - 2) break;
+                g.text(help.substring(part[0], part[1]), 8, ly, Theme.FADED);
+                ly += ROW;
+            }
+            return;
+        }
+        if (hits.isEmpty()) { g.text(host.tr("search_none"), 8, y + 2, Theme.FADED); return; }
+        int rowH = 22;
+        searchVisible = Math.max(1, (h - 3 - y) / rowH);
+        searchScroll = Math.max(0, Math.min(searchScroll, Math.max(0, hits.size() - searchVisible)));
+        for (int i = searchScroll; i < hits.size() && i < searchScroll + searchVisible; i++, y += rowH) {
+            Note n = (Note) hits.get(i)[0];
+            Line l = (Line) hits.get(i)[1];
+            final int idx = i;
+            if (i == searchSel) Ui.box(g, 3, y, w - 10, rowH - 2, Theme.HOVER);
+            else if (ui.over(3, y, w - 10, rowH - 2)) Ui.box(g, 3, y, w - 10, rowH - 2, Theme.SELECT);
+            g.fill(5, y + 2, 7, y + rowH - 4, Theme.TABS[n.color]);
+            String where = n.title + (world != null && owner(n) == global ? " [" + host.tr("tab_global") + "]" : "");
+            g.text(Ui.fit(g, where, w - 22), 10, y + 2, Theme.FADED);
+            String what = l == null ? host.tr("search_title_hit") : l.text;
+            g.text(Ui.fit(g, what, w - 22), 10, y + 11, Theme.TEXT);
+            ui.area(3, y, w - 10, rowH - 2, null, (mx, my, b) -> openHit(idx));
+        }
+        if (hits.size() > searchVisible) {
+            int top = 40, len = h - 3 - top, bar = Math.max(6, len * searchVisible / hits.size());
+            int by = top + (len - bar) * searchScroll / Math.max(1, hits.size() - searchVisible);
+            g.fill(w - 5, by, w - 3, by + bar, Theme.HOVER);
+        }
+    }
+
+    private void stepper(Gfx g, int w, int y, String label, String value, Runnable dec, Runnable inc) {
+        int plus = w - 21, valW = 34, minus = plus - valW - 4 - 13;
+        g.text(Ui.fit(g, host.tr(label), minus - 12), 8, y + 3, Theme.TEXT);
+        button(g, minus, y, 13, "-", Theme.BUTTON, null, (a, b, c) -> { dec.run(); set.touch(); });
+        g.text(value, minus + 15 + (valW - g.width(value)) / 2, y + 3, Theme.TEXT);
+        button(g, plus, y, 13, "+", Theme.BUTTON, null, (a, b, c) -> { inc.run(); set.touch(); });
+    }
+
+    private void switchRow(Gfx g, int w, int y, String label, boolean on, Runnable toggle) {
+        g.text(host.tr(label), 8, y + 3, Theme.TEXT);
+        String v = host.tr(on ? "on" : "off");
+        button(g, w - 8 - 34, y, 34, v, on ? Theme.GOLD : Theme.BUTTON, null, (a, b, c) -> { toggle.run(); set.touch(); });
+    }
+
+    private void drawSettings(Gfx g, int w, int h) {
+        Ui.round(g, 0, 19, w, h - 19, 5, Theme.PAPER);
+        ui.area(0, 19, w, h - 19, null, (a, b, c) -> { });
+        g.text(host.tr("settings_title"), 8, 23, Theme.ACCENT);
+        int step = Math.max(11, Math.min(17, (h - 36 - 20) / 6)), y = 35;
+        g.text(host.tr("set_cover"), 8, y + 3, Theme.TEXT);
+        int sx = w - 8 - Theme.COVERS.length * 13;
+        for (int i = 0; i < Theme.COVERS.length; i++) {
+            final int idx = i;
+            int cx = sx + i * 13;
+            if (i == set.cover) Ui.round(g, cx - 1, y, 13, 13, 3, Theme.GOLD);
+            Ui.round(g, cx, y + 1, 11, 11, 2, Theme.COVERS[i][0]);
+            ui.area(cx, y + 1, 11, 11, null, (a, b, c) -> { set.cover = idx; Theme.cover = idx; set.touch(); });
+        }
+        y += step;
+        stepper(g, w, y, "set_font", set.font + "%", () -> set.font = Math.max(80, set.font - 10), () -> set.font = Math.min(120, set.font + 10));
+        y += step;
+        stepper(g, w, y, "set_opacity", set.opacity + "%", () -> set.opacity = Math.max(30, set.opacity - 10), () -> set.opacity = Math.min(100, set.opacity + 10));
+        y += step;
+        switchRow(g, w, y, "set_sounds", set.sounds, () -> { set.sounds = !set.sounds; snd("tick"); });
+        y += step;
+        stepper(g, w, y, "set_volume", set.volume + "%", () -> { set.volume = Math.max(0, set.volume - 10); snd("tick"); }, () -> { set.volume = Math.min(100, set.volume + 10); snd("tick"); });
+        y += step;
+        switchRow(g, w, y, "set_anim", set.anim, () -> { set.anim = !set.anim; if (set.anim) flipAt = System.currentTimeMillis(); });
+        String tips = host.tr("set_tips"), done = host.tr("done");
+        int dw = g.width(done) + 14;
+        button(g, 8, h - 17, Math.min(w - dw - 20, g.width(tips) + 10), tips, Theme.BUTTON, null, (a, b, c) -> { set.tourDone = false; set.touch(); tour = 0; settingsOpen = false; });
+        button(g, w - dw - 8, h - 17, dw, done, Theme.ACCENT, null, (a, b, c) -> settingsOpen = false);
+    }
+
+    private void drawQuick(Gfx g) {
+        if (!widgetsHidden) drawWidgets(g, null);
+        int w = Math.min(240, screenW - 20), h = 34;
+        int x = (screenW - w) / 2, y = Math.max(4, screenH - 70 - h);
+        ui.area(0, 0, screenW, screenH, null, (a, b, c) -> closeRequested = true);
+        Ui.round(g, x - 3, y - 2, w + 6, h + 6, 8, 0x50000000);
+        Ui.round(g, x - 2, y - 2, w + 4, h + 4, 7, Theme.leather());
+        Ui.round(g, x, y, w, h, 5, Theme.PAPER);
+        ui.area(x, y, w, h, null, (a, b, c) -> { });
+        g.text(host.tr("quick_label"), x + 5, y + 4, Theme.FADED);
+        field(g, x + 4, y + 19, w - 8, quickText, host.tr("quick_placeholder"));
+    }
+
+    private void drawTour(Gfx g) {
+        String text = tip(TOUR[tour]);
+        int w = Math.min(260, screenW - 16);
+        List<int[]> parts = Ui.wrap(g, text, w - 14);
+        int h = 16 + parts.size() * ROW + 22;
+        int x = (screenW - w) / 2, y = Math.max(2, screenH - h - 34);
+        Ui.round(g, x - 2, y, w + 6, h + 6, 8, 0x50000000);
+        Ui.round(g, x - 2, y - 2, w + 4, h + 4, 7, Theme.leather());
+        Ui.round(g, x, y, w, h, 5, Theme.PAPER);
+        ui.area(x - 2, y - 2, w + 4, h + 4, null, (a, b, c) -> { });
+        g.text(host.tr("tour_title") + " " + (tour + 1) + "/" + TOUR.length, x + 6, y + 4, Theme.ACCENT);
+        int ly = y + 16;
+        for (int[] part : parts) { g.text(text.substring(part[0], part[1]), x + 6, ly, Theme.TEXT); ly += ROW; }
+        boolean last = tour + 1 >= TOUR.length;
+        String next = host.tr(last ? "tour_done" : "tour_next"), skip = host.tr("tour_skip");
+        int nw = g.width(next) + 14, sw = g.width(skip) + 14;
+        button(g, x + w - nw - 5, y + h - 17, nw, next, Theme.ACCENT, null, (a, b, c) -> { if (last) endTour(); else tour++; });
+        if (!last) button(g, x + w - nw - sw - 8, y + h - 17, sw, skip, Theme.BUTTON, null, (a, b, c) -> endTour());
     }
 
     private List<Note> ordered() {
@@ -355,7 +730,7 @@ public class Dogear {
         int y = top + 4;
         if (world != null) {
             String label = host.tr(globalTab ? "tab_global" : "tab_world");
-            button(g, 3, y, w - 6, Ui.fit(g, label, w - 10), Theme.LEATHER_LIGHT, "switch_tab", (a, b, c) -> { globalTab = !globalTab; listScroll = 0; select(null); });
+            button(g, 3, y, w - 6, Ui.fit(g, label, w - 10), Theme.light(), "switch_tab", (a, b, c) -> { globalTab = !globalTab; listScroll = 0; select(null); });
         } else {
             g.text(Ui.fit(g, host.tr("tab_global"), w - 6), 4, y + 3, Theme.FADED);
         }
@@ -395,6 +770,10 @@ public class Dogear {
             if (cursorRow >= scroll + visible) scroll = cursorRow - visible + 1;
             followCursor = false;
         }
+        if (revealLine != null) {
+            for (int r = 0; r < rows.size(); r++) if (n.lines.get(rows.get(r)[0]) == revealLine) { scroll = Math.max(0, r - 1); break; }
+            revealLine = null;
+        }
         scroll = Math.max(0, Math.min(scroll, maxScroll));
 
         for (int i = 1; i <= visible; i++) g.fill(x - 2, listTop + i * ROW - 2, right, listTop + i * ROW - 1, Theme.RULE);
@@ -406,6 +785,7 @@ public class Dogear {
             int tx = right - 12 - textWidth(g, n, row[0], x, right);
             boolean hover = menu == null && ui.over(x - 2, y - 1, right - x + 2, ROW);
             if (hover || (editing && editLine == l)) g.fill(x - 2, y - 1, right, y + ROW - 2, 0x28C08A30);
+            if (l == hitLine && System.currentTimeMillis() < hitUntil) g.fill(x - 2, y - 1, right, y + ROW - 2, 0x70E0B040);
             // левая кнопка — править, правая — меню пункта
             ui.area(x - 2, y - 1, right - x + 2, ROW, null, (mx, my, b) -> {
                 if (b == 1) lineMenu(n, l, mx, my); else edit(n, l, l.text.length());
@@ -561,7 +941,7 @@ public class Dogear {
         int x = Math.max(2, Math.min(menuX, screenW - w - 2)), y = Math.max(2, Math.min(menuY, screenH - h - 2));
         ui.area(0, 0, screenW, screenH, null, (a, b, c) -> menu = null);
         Ui.round(g, x + 1, y + 2, w + 2, h + 2, 7, 0x50000000);
-        Ui.round(g, x - 2, y - 2, w + 4, h + 4, 7, Theme.LEATHER);
+        Ui.round(g, x - 2, y - 2, w + 4, h + 4, 7, Theme.leather());
         Ui.round(g, x, y, w, h, 5, Theme.PAPER);
         ui.area(x, y, w, h, null, (a, b, c) -> { });
         int iy = y + 2;
@@ -575,9 +955,9 @@ public class Dogear {
     }
 
     public boolean closeMenu() {
-        if (menu == null) return false;
-        menu = null;
-        return true;
+        if (menu != null) { menu = null; return true; }
+        if (settingsOpen) { settingsOpen = false; return true; }
+        return false;
     }
 
     // ---------- виджеты ----------
@@ -591,10 +971,10 @@ public class Dogear {
         int w = n.w, h = n.collapsed ? 13 : n.h;
         int x = Math.max(0, Math.min(n.x, screenW - Math.round(w * sc)));
         int y = Math.max(0, Math.min(n.y, screenH - Math.round(13 * sc)));
-        int alpha = new int[]{0x40, 0x80, 0xC0, 0xF4}[n.alpha] << 24;
+        int alpha = (new int[]{0x40, 0x80, 0xC0, 0xF4}[n.alpha] * set.opacity / 100) << 24;
         g.push(x, y, sc);
         Ui.round(g, 1, 2, w, h, 7, 0x30000000);
-        Ui.round(g, -2, -2, w + 4, h + 4, 8, alpha | (Theme.LEATHER & 0xFFFFFF));
+        Ui.round(g, -2, -2, w + 4, h + 4, 8, alpha | (Theme.leather() & 0xFFFFFF));
         if (!n.collapsed) Ui.round(g, 0, 13, w, h - 13, 5, alpha | (Theme.PAPER & 0xFFFFFF));
         Ui.ribbon(g, w - (u != null ? 44 : 38), h - 2, 6, Theme.TABS[n.color]);
         Ui.round(g, 2, 3, 4, 7, 2, Theme.TABS[n.color]);
@@ -635,7 +1015,7 @@ public class Dogear {
                 }
             }
             if (u != null) {
-                Ui.grip(g, w, h, Theme.LEATHER);
+                Ui.grip(g, w, h, Theme.leather());
                 u.area(w - 11, h - 11, 11, 11, host.tr("resize"), (mx, my, c) -> {
                     dragMode = 2; drag = n; grabX = Math.round(n.w * sc) - mx; grabY = Math.round(n.h * sc) - my;
                 });
@@ -676,6 +1056,8 @@ public class Dogear {
     public void scroll(int mx, int my, double delta, boolean ctrl) {
         if (menu != null || delta == 0) return;
         int d = delta > 0 ? -1 : 1;
+        if (quickMode || settingsOpen) return;
+        if (searching) { searchScroll = Math.max(0, Math.min(Math.max(0, hits.size() - searchVisible), searchScroll + d)); return; }
         int bw = Math.round(win.w * win.scale), bh = Math.round(win.h * win.scale);
         if (mx >= win.x && mx < win.x + bw && my >= win.y && my < win.y + bh) {
             if (ctrl) scaleBook(-d * 0.05f);
@@ -695,6 +1077,11 @@ public class Dogear {
     }
 
     public boolean type(char c) {
+        if (quickMode || searching) {
+            if (c < 32 || c == 127 || c == '§') return false;
+            finsert(String.valueOf(c));
+            return true;
+        }
         if (!editing || c < 32 || c == 127 || c == '§') return false;
         insert(String.valueOf(c));
         return true;
@@ -711,6 +1098,7 @@ public class Dogear {
     }
 
     public boolean key(Key k, boolean shift) {
+        if (quickMode || searching) return fieldKey(k);
         if (!editing) return false;
         String v = value();
         Note n = editNote;
