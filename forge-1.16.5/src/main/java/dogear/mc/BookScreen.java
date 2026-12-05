@@ -36,7 +36,7 @@ public class BookScreen extends Screen {
         for (KeyBinding k : move) {
             InputMappings.Input key = Common.platform.boundKey(k);
             boolean down = !dogear.typing() && key.getType() == InputMappings.Type.KEYSYM
-                    && key.getValue() != InputMappings.INPUT_INVALID.getValue()
+                    && key.getValue() != GLFW.GLFW_KEY_UNKNOWN
                     && InputMappings.isKeyDown(minecraft.getWindow().getWindow(), key.getValue());
             k.setDown(down);
         }
