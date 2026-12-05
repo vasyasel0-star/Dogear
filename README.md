@@ -20,5 +20,4 @@
 - общие: `config/dogear/global.json`
 
 ## Порт на другую версию
-`core/` не зависит от Minecraft. Копируешь `forge-1.20.1`, меняешь версии в gradle
-и правишь пять файлов в `dogear/forge`.
+См. PORTING.md.

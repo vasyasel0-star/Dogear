@@ -10,11 +10,11 @@ import javax.imageio.ImageIO;
 /** Прогон ядра без игры: проверки и картинка интерфейса. */
 public class Preview {
     static class G implements Gfx {
-        final Graphics2D g; final Deque<AffineTransform> st = new ArrayDeque<>();
+        final Graphics2D g; int fills, widths; final Deque<AffineTransform> st = new ArrayDeque<>();
         G(Graphics2D g) { this.g = g; g.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 9)); }
-        public void fill(int a, int b, int c, int d, int col) { g.setColor(new Color(col, true)); g.fillRect(a, b, c - a, d - b); }
+        public void fill(int a, int b, int c, int d, int col) { fills++; g.setColor(new Color(col, true)); g.fillRect(a, b, c - a, d - b); }
         public void text(String s, int x, int y, int col) { g.setColor(new Color(col, true)); g.drawString(s, x, y + 8); }
-        public int width(String s) { return g.getFontMetrics().stringWidth(s); }
+        public int width(String s) { widths++; return g.getFontMetrics().stringWidth(s); }
         public void push(int x, int y, float s) { st.push(g.getTransform()); g.translate(x, y); g.scale(s, s); }
         public void pop() { g.setTransform(st.pop()); }
     }
@@ -63,6 +63,8 @@ public class Preview {
         ImageIO.write(img, "png", new File(a[1]));
         d.click(375, 43, 1); draw.run(); ImageIO.write(img, "png", new File(a[1] + ".menu.png")); d.closeMenu();
 
+        draw.run(); gfx.fills = 0; gfx.widths = 0; d.renderScreen(gfx, W, H, 0, 0);
+        System.out.println("per frame: fills=" + gfx.fills + " widthCalls=" + gfx.widths);
         // случайные клики и клавиши: ничего не должно падать
         Random r = new Random(1);
         for (int i = 0; i < 6000; i++) {

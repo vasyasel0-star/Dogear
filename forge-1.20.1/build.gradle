@@ -4,12 +4,13 @@ plugins {
 }
 
 group = 'dogear'
-version = '1.2.0'
+version = '1.3.0'
 base { archivesName = 'dogear-forge-1.20.1' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
 // общее ядро лежит вне проекта версии
-sourceSets.main.java.srcDir '../core/src'
+sourceSets.main.java.srcDirs '../core/src', '../mc-1.20.1/src'
+sourceSets.main.resources.srcDir '../mc-1.20.1/resources'
 
 minecraft {
     mappings channel: 'official', version: '1.20.1'

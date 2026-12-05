@@ -426,14 +426,12 @@ public class Dogear {
             }
             final int start = row[1], end = row[2], textX = tx;
             final String text = l.text;
-            final int[] widths = new int[end - start + 1];
-            for (int i = start; i <= end; i++) widths[i - start] = g.width(text.substring(start, i));
             final float sc = win.scale;
             final int originX = win.x;
             ui.area(tx, y - 1, right - 11 - tx, ROW, null, (mx, my, b) -> {
                 if (b == 1) { lineMenu(n, l, mx, my); return; }
                 int local = Math.round((mx - originX) / sc) - textX, at = start;
-                while (at < end && widths[at - start + 1] <= local + 2) at++;
+                while (at < end && g.width(text.substring(start, at + 1)) <= local + 2) at++;
                 edit(n, l, at);
             });
             if (row[1] == 0 && hover) {

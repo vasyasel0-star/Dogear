@@ -61,6 +61,19 @@ class Ui {
 
     /** Перенос по словам. Возвращает начала строк, чтобы правильно ставить курсор. */
     static List<int[]> wrap(Gfx g, String s, int max) {
+        String key = max + "|" + s;
+        List<int[]> cached = WRAPS.get(key);
+        if (cached == null) {
+            if (WRAPS.size() > 2000) WRAPS.clear();
+            cached = split(g, s, max);
+            WRAPS.put(key, cached);
+        }
+        return cached;
+    }
+
+    private static final java.util.Map<String, List<int[]>> WRAPS = new java.util.HashMap<>();
+
+    private static List<int[]> split(Gfx g, String s, int max) {
         List<int[]> out = new ArrayList<>();
         int start = 0;
         while (true) {
@@ -76,24 +89,41 @@ class Ui {
         }
     }
 
-    /** Сглаженный прямоугольник со скруглёнными углами: рисуется с точностью в четверть пикселя. */
+    /** Сглаженный прямоугольник со скруглёнными углами: рисуется с точностью в полпикселя. */
     static void round(Gfx g, int x, int y, int w, int h, int r, int color) {
         r = Math.min(r, Math.min(w, h) / 2);
-        g.push(x, y, 0.25f);
-        int W = w * 4, H = h * 4, R = r * 4;
+        g.push(x, y, 0.5f);
+        int W = w * 2, H = h * 2;
+        float[] inset = insets(r * 2);
+        int R = inset.length;
         int alpha = color >>> 24, rgb = color & 0xFFFFFF;
-        for (int i = 0; i < R; i++) {
-            double dy = R - i - 0.5, inset = R - Math.sqrt(R * (double) R - dy * dy);
-            int k = (int) inset;
-            int edge = (int) (alpha * (1 - (inset - k))) << 24 | rgb;
-            for (int row : new int[]{i, H - 1 - i}) {
-                g.fill(k + 1, row, W - k - 1, row + 1, color);
-                g.fill(k, row, k + 1, row + 1, edge);
-                g.fill(W - k - 1, row, W - k, row + 1, edge);
+        for (int i = 0; i < R; ) {
+            int k = (int) inset[i], end = i + 1;
+            while (end < R && inset[end] == inset[i]) end++;
+            int edge = (int) (alpha * (1 - (inset[i] - k))) << 24 | rgb;
+            for (int top : new int[]{i, H - end}) {
+                int bottom = top + end - i;
+                g.fill(k + 1, top, W - k - 1, bottom, color);
+                g.fill(k, top, k + 1, bottom, edge);
+                g.fill(W - k - 1, top, W - k, bottom, edge);
             }
+            i = end;
         }
         g.fill(0, R, W, H - R, color);
         g.pop();
+    }
+
+    private static final java.util.Map<Integer, float[]> INSETS = new java.util.HashMap<>();
+
+    private static float[] insets(int r) {
+        return INSETS.computeIfAbsent(r, n -> {
+            float[] a = new float[n];
+            for (int i = 0; i < n; i++) {
+                double dy = n - i - 0.5;
+                a[i] = (float) (n - Math.sqrt(n * (double) n - dy * dy));
+            }
+            return a;
+        });
     }
 
     static void box(Gfx g, int x, int y, int w, int h, int color) { round(g, x, y, w, h, 3, color); }
