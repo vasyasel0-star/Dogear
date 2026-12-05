@@ -1,17 +1,25 @@
 name: build
 on: [push, workflow_dispatch]
 jobs:
-  forge-1_20_1:
+  build:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [forge-1.20.1, fabric-1.20.1]
     steps:
       - uses: actions/checkout@v4
+      - name: remove old files
+        run: |
+          cd forge-1.20.1/src/main
+          rm -rf java/dogear/forge/BookScreen.java java/dogear/forge/ForgeGfx.java java/dogear/forge/ForgeHost.java resources/assets resources/pack.mcmeta
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.8' }
       - run: gradle build --stacktrace
-        working-directory: forge-1.20.1
+        working-directory: ${{ matrix.target }}
       - uses: actions/upload-artifact@v4
         with:
-          name: dogear-forge-1.20.1
-          path: forge-1.20.1/build/libs/*.jar
+          name: dogear-${{ matrix.target }}
+          path: ${{ matrix.target }}/build/libs/*.jar
