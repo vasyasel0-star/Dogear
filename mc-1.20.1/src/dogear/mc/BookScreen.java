@@ -14,13 +14,15 @@ public class BookScreen extends Screen {
     private final Screen parent;
     private final Dogear dogear = Common.dogear();
 
-    public BookScreen(Screen parent) { this(parent, false); }
+    public BookScreen(Screen parent) { this(parent, 0); }
 
-    /** quick = маленькое поле быстрой заметки вместо книжки. */
-    public BookScreen(Screen parent, boolean quick) {
+    public BookScreen(Screen parent, boolean quick) { this(parent, quick ? 1 : 0); }
+
+    /** mode: 0 - книжка, 1 - маленькое поле быстрой заметки, 2 - только настройки (из списка модов). */
+    public BookScreen(Screen parent, int mode) {
         super(Component.literal("Dogear"));
         this.parent = parent;
-        if (quick) dogear.openQuick(); else dogear.open();
+        if (mode == 1) dogear.openQuick(); else if (mode == 2) dogear.openSettings(); else dogear.open();
     }
 
     @Override public boolean isPauseScreen() { return false; }

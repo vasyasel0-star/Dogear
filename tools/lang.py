@@ -53,6 +53,12 @@ rows = {
  "set_sounds": ("Звуки", "Sounds"), "set_volume": ("Громкость", "Volume"),
  "set_anim": ("Анимация страниц", "Page animation"), "set_tips": ("Показать подсказки", "Show tips again"),
  "on": ("Вкл", "On"), "off": ("Выкл", "Off"), "done": ("Готово", "Done"),
+ # item goals
+ "goal_held": ("Цель: предмет в руке", "Goal: item in hand"),
+ "goal_more": ("Цель больше", "Goal up"), "goal_less": ("Цель меньше", "Goal down"),
+ "goal_remove": ("Убрать цель", "Remove goal"),
+ "goal_reached": ("Цель достигнута", "Goal reached"),
+ "set_author": ("Автор: stx-mods", "Author: stx-mods"),
  # first-run tips
  "tour_title": ("Подсказка", "Tip"), "tour_next": ("Далее", "Next"), "tour_skip": ("Пропустить", "Skip"), "tour_done": ("Понятно", "Got it"),
  "tour_rmb": ("Правая кнопка мыши открывает меню: по пункту, по блокноту в списке и по виджету на экране.",
@@ -63,6 +69,8 @@ rows = {
               "The Pin button puts a notebook on the screen as a widget. Drag it by its header."),
  "tour_search": ("Лупа в шапке книжки ищет сразу по всем блокнотам: и этого мира, и общим.",
                  "The magnifier in the book header searches all notebooks at once: this world and the global ones."),
+ "tour_goals": ("Цели по предметам: возьми предмет в руку, ПКМ по пункту - «Цель: предмет в руке». Или впиши «@iron_ingot 64»: счётчик сам считает инвентарь и отметит пункт.",
+                "Item goals: hold an item, right-click a line and pick \"Goal: item in hand\". Or type \"@iron_ingot 64\": the counter reads your inventory and ticks the line for you."),
  "tour_keys": ("Клавиши: {open} - книжка, {quick} - быстрая заметка, {check} - отметить следующий пункт на виджете (Shift - снять), {mark} - записать координаты.",
                "Keys: {open} opens the book, {quick} adds a quick note, {check} ticks the next item on a widget (Shift: untick), {mark} saves your coordinates."),
  "hud_hint": ("Dogear: {open} - блокнот, {quick} - быстрая заметка", "Dogear: {open} opens the notebook, {quick} adds a quick note"),

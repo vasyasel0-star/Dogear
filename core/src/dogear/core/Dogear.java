@@ -18,10 +18,10 @@ public class Dogear {
     private final Window win;
     private final Settings set;
     private static final int TX = 52;   // где в шапке начинается название
-    private static final String[] TOUR = {"tour_rmb", "tour_wheel", "tour_pin", "tour_search", "tour_keys"};
+    private static final String[] TOUR = {"tour_rmb", "tour_wheel", "tour_pin", "tour_search", "tour_goals", "tour_keys"};
 
     // поиск, быстрая заметка (общее поле ввода), настройки, подсказки, перелистывание
-    private boolean searching, quickMode, settingsOpen;
+    private boolean searching, quickMode, settingsOpen, settingsOnly;
     private String query = "", quickText = "";
     private int fcur, searchSel, searchScroll, searchVisible = 5, tour = -1;
     private final List<Object[]> hits = new ArrayList<>();   // {Note, Line или null для названия}
@@ -107,6 +107,7 @@ public class Dogear {
 
     /** Вызывать каждый тик: автосохранение через секунду после последней правки. */
     public void tick() {
+        scanGoals();
         if (lastChange != 0 && System.currentTimeMillis() - lastChange > 1000) {
             lastChange = 0;
             save();
@@ -121,14 +122,28 @@ public class Dogear {
         quickMode = false;
         searching = false;
         settingsOpen = false;
+        settingsOnly = false;
         if (!set.tourDone && tour < 0) tour = 0;
         snd("open");
+    }
+
+    /** Окно настроек само по себе (кнопка «Настройки» в списке модов): Готово и Esc закрывают экран. */
+    public void openSettings() {
+        openedAt = System.currentTimeMillis();
+        closeRequested = false;
+        quickMode = false;
+        searching = false;
+        stopEdit();
+        menu = null;
+        settingsOpen = true;
+        settingsOnly = true;
     }
 
     /** Маленькое поле быстрой заметки без книжки. */
     public void openQuick() {
         closeRequested = false;
         quickMode = true;
+        settingsOnly = false;
         quickText = "";
         fcur = 0;
         searching = false;
@@ -178,6 +193,7 @@ public class Dogear {
     }
 
     private void edit(Note n, Line l, int at) {
+        if (editLine != null && editLine != l) commitGoal(editLine);
         editing = true;
         editNote = n;
         editLine = l;
@@ -186,9 +202,63 @@ public class Dogear {
     }
 
     private void stopEdit() {
+        if (editLine != null) commitGoal(editLine);
         editing = false;
         editNote = null;
         editLine = null;
+    }
+
+    private static final java.util.regex.Pattern GOAL = java.util.regex.Pattern.compile("@([A-Za-z0-9_:./-]+)\\s+(\\d{1,5})");
+
+    /** Строка вида «@iron_ingot 64» превращается в цель по предметам. */
+    private void commitGoal(Line l) {
+        java.util.regex.Matcher m = GOAL.matcher(l.text.trim());
+        if (!m.matches()) return;
+        String id = host.resolveItem(m.group(1));
+        int goal = Integer.parseInt(m.group(2));
+        if (id == null || goal <= 0) return;
+        l.item = id;
+        l.goal = goal;
+        String name = host.itemName(id);
+        l.text = name == null ? id : name;
+        l.have = -1;
+        lastScan = 0;
+        if (editNote != null) changed(editNote);
+    }
+
+    private void setGoal(Note n, Line l, String id, int goal) {
+        l.item = id;
+        l.goal = Math.max(1, Math.min(99999, goal));
+        if (l.text.isEmpty() || l.text.startsWith("@")) { String name = host.itemName(id); l.text = name == null ? id : name; }
+        l.have = -1;
+        lastScan = 0;
+        changed(n);
+    }
+
+    private static String counter(Line l) { return (l.have < 0 ? "?" : String.valueOf(l.have)) + "/" + l.goal; }
+
+    private int extra(Gfx g, Line l) { return l.item == null ? 0 : g.width(counter(l)) + 4; }
+
+    private long lastScan;
+
+    /** Раз в полсекунды пересчитывает цели по предметам; достигнутая цель сама отмечается. */
+    private void scanGoals() {
+        long now = System.currentTimeMillis();
+        if (now - lastScan < 500) return;
+        lastScan = now;
+        for (Shelf sh : shelves()) for (Note n : sh.notes) for (Line l : n.lines) {
+            if (l.item == null) continue;
+            int cur = host.count(l.item);
+            if (cur < 0) continue;
+            int prev = l.have;
+            l.have = cur;
+            boolean reached = cur >= l.goal;
+            if (l.done != reached) { l.done = reached; changed(n); }
+            if (reached && prev >= 0 && prev < l.goal) {
+                snd("done");
+                host.message(host.tr("goal_reached") + ": " + clip(l.text));
+            }
+        }
     }
 
     private String value() { return editLine != null ? editLine.text : editNote.title; }
@@ -399,7 +469,7 @@ public class Dogear {
         for (Shelf sh : order) for (Note n : sh.notes) {
             if (!n.pinned) continue;
             for (Line l : n.lines) {
-                if (l.done || l.text.isEmpty()) continue;
+                if (l.done || l.text.isEmpty() || l.item != null) continue;
                 l.done = true;
                 changed(n);
                 checked.push(new Object[]{n, l});
@@ -528,7 +598,7 @@ public class Dogear {
         ui.area(-7, -5, w + 14, 24, null, (mx, my, b) -> { dragMode = 1; drag = null; grabX = mx - win.x; grabY = my - win.y; });
         button(g, 3, 3, 14, "≡", Theme.BUTTON, "toggle_list", (a, b, c) -> { win.hideList = !win.hideList; win.touch(); });
         headIcon(g, 19, "search", searching, (a, b, c) -> openSearch(), true);
-        headIcon(g, 35, "settings", settingsOpen, (a, b, c) -> { settingsOpen = !settingsOpen; searching = false; stopEdit(); }, false);
+        headIcon(g, 35, "settings", settingsOpen, (a, b, c) -> { settingsOpen = !settingsOpen; settingsOnly = false; searching = false; stopEdit(); }, false);
         button(g, w - 17, 3, 14, "x", Theme.BUTTON, "close", (a, b, c) -> closeRequested = true);
         int right = w - 20;
         if (selected != null) {
@@ -660,7 +730,9 @@ public class Dogear {
     private void drawSettings(Gfx g, int w, int h) {
         Ui.round(g, 0, 19, w, h - 19, 5, Theme.PAPER);
         ui.area(0, 19, w, h - 19, null, (a, b, c) -> { });
-        g.text(host.tr("settings_title"), 8, 23, Theme.ACCENT);
+        String author = host.tr("set_author");
+        g.text(Ui.fit(g, host.tr("settings_title"), w - 24 - g.width(author)), 8, 23, Theme.ACCENT);
+        g.text(author, w - 8 - g.width(author), 23, Theme.FADED);
         int step = Math.max(11, Math.min(17, (h - 36 - 20) / 6)), y = 35;
         g.text(host.tr("set_cover"), 8, y + 3, Theme.TEXT);
         int sx = w - 8 - Theme.COVERS.length * 13;
@@ -684,7 +756,7 @@ public class Dogear {
         String tips = host.tr("set_tips"), done = host.tr("done");
         int dw = g.width(done) + 14;
         button(g, 8, h - 17, Math.min(w - dw - 20, g.width(tips) + 10), tips, Theme.BUTTON, null, (a, b, c) -> { set.tourDone = false; set.touch(); tour = 0; settingsOpen = false; });
-        button(g, w - dw - 8, h - 17, dw, done, Theme.ACCENT, null, (a, b, c) -> settingsOpen = false);
+        button(g, w - dw - 8, h - 17, dw, done, Theme.ACCENT, null, (a, b, c) -> { if (settingsOnly) closeRequested = true; else settingsOpen = false; });
     }
 
     private void drawQuick(Gfx g) {
@@ -756,7 +828,7 @@ public class Dogear {
         int cursorRow = -1;
         for (int i = 0; i < n.lines.size(); i++) {
             Line l = n.lines.get(i);
-            List<int[]> parts = Ui.wrap(g, l.text, textWidth(g, n, i, x, right));
+            List<int[]> parts = Ui.wrap(g, l.text, Math.max(20, textWidth(g, n, i, x, right) - extra(g, l)));
             for (int p = 0; p < parts.size(); p++) {
                 int[] s = parts.get(p);
                 if (editing && editLine == l && cursor >= s[0] && (cursor < s[1] || p == parts.size() - 1)) cursorRow = rows.size();
@@ -795,6 +867,13 @@ public class Dogear {
                 Ui.check(g, ix + 1, y, l.done, Theme.TABS[n.color]);
                 ui.area(ix, y - 1, 11, ROW, null, (a, b, c) -> { l.done = !l.done; changed(n); });
                 if (n.numbered) g.text(n.number(row[0]), ix + 13, y, Theme.FADED);
+            }
+            if (row[1] == 0 && l.item != null) {
+                String cnt = counter(l);
+                int cw = g.width(cnt), span = right - 12 - tx;
+                g.text(cnt, right - 12 - cw, y, l.done ? Theme.TABS[2] : Theme.FADED);
+                int bar = l.have <= 0 ? 0 : Math.min(span, span * l.have / Math.max(1, l.goal));
+                g.fill(tx, y + 9, tx + bar, y + 10, l.done ? Theme.TABS[2] : Theme.TABS[n.color]);
             }
             String part = l.text.substring(row[1], row[2]);
             if (l.text.isEmpty() && !(editing && editLine == l)) g.text(Ui.fit(g, host.tr("placeholder"), right - 12 - tx), tx, y, Theme.FADED);
@@ -895,6 +974,13 @@ public class Dogear {
             l.add(item("indent_out", () -> { line.indent = Math.max(0, line.indent - 1); changed(n); }));
             l.add(new Item(host.tr("move_up"), 0, true, () -> move(n, line, -1)));
             l.add(new Item(host.tr("move_down"), 0, true, () -> move(n, line, 1)));
+            String held = host.heldItem();
+            if (held != null) l.add(item("goal_held", () -> setGoal(n, line, held, line.item == null ? 64 : line.goal)));
+            if (line.item != null) {
+                l.add(new Item(host.tr("goal_more") + "  " + line.goal, 0, true, () -> setGoal(n, line, line.item, line.goal + (line.goal >= 64 ? 64 : 16))));
+                l.add(new Item(host.tr("goal_less"), 0, true, () -> setGoal(n, line, line.item, line.goal - (line.goal > 64 ? 64 : 16))));
+                l.add(item("goal_remove", () -> { line.item = null; line.goal = 0; line.have = -1; changed(n); }));
+            }
             l.add(item("copy", () -> host.clipboard(line.text)));
             l.add(new Item(host.tr("delete_line"), Theme.DANGER, false, () -> removeLine(n, line)));
             return l;
@@ -956,7 +1042,7 @@ public class Dogear {
 
     public boolean closeMenu() {
         if (menu != null) { menu = null; return true; }
-        if (settingsOpen) { settingsOpen = false; return true; }
+        if (settingsOpen && !settingsOnly) { settingsOpen = false; return true; }
         return false;
     }
 
@@ -1006,7 +1092,13 @@ public class Dogear {
                 if (u != null) u.area(ix - 1, ly - 1, 11, ROW, null, (a, b, c) -> { l.done = !l.done; changed(n); });
                 int tx = ix + 11;
                 String text = (n.numbered ? n.number(i) + " " : "") + l.text;
-                for (int[] s : Ui.wrap(g, text, w - tx - 3)) {
+                if (l.item != null) {
+                    String cnt = counter(l);
+                    g.text(cnt, w - g.width(cnt) - 3, ly, l.done ? Theme.TABS[2] : Theme.FADED);
+                    int span = w - tx - 3, bar = l.have <= 0 ? 0 : Math.min(span, span * l.have / Math.max(1, l.goal));
+                    g.fill(tx, ly + 9, tx + bar, ly + 10, l.done ? Theme.TABS[2] : Theme.TABS[n.color]);
+                }
+                for (int[] s : Ui.wrap(g, text, Math.max(20, w - tx - 3 - extra(g, l)))) {
                     if (ly + 9 > h) break;
                     String part = text.substring(s[0], s[1]);
                     g.text(part, tx, ly, l.done ? Theme.FADED : Theme.TEXT);

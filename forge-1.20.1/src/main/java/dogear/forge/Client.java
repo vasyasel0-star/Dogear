@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraftforge.client.ConfigScreenHandler;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
@@ -14,6 +15,7 @@ import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.loading.FMLPaths;
 
 final class Client {
@@ -26,6 +28,9 @@ final class Client {
             @Override public Path configDir() { return FMLPaths.CONFIGDIR.get(); }
             @Override public InputConstants.Key boundKey(KeyMapping key) { return key.getKey(); }
         });
+        // кнопка «Настройки» в списке модов
+        ModLoadingContext.get().registerExtensionPoint(ConfigScreenHandler.ConfigScreenFactory.class,
+                () -> new ConfigScreenHandler.ConfigScreenFactory((mc, parent) -> new dogear.mc.BookScreen(parent, 2)));
         modBus.addListener((RegisterKeyMappingsEvent e) -> {
             e.register(Common.OPEN);
             e.register(Common.HIDE);

@@ -4,9 +4,11 @@ license="All Rights Reserved"
 
 [[mods]]
 modId="dogear"
-version="1.3.0"
+version="1.4.0"
+authors="stx-mods"
+logoFile="logo.png"
 displayName="Dogear"
-description='''Notebook with checklists, bookmarks, drafts and on-screen widgets.'''
+description='''Notebook with checklists, item goals, quick notes, search, bookmarks, drafts and on-screen widgets.'''
 
 [[dependencies.dogear]]
 modId="forge"

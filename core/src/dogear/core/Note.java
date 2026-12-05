@@ -53,6 +53,9 @@ public class Note {
             if (l.text == null) l.text = "";
             l.indent = Math.max(0, Math.min(2, l.indent));
             l.priority = Math.max(0, Math.min(3, l.priority));
+            if (l.item != null && (l.item.isEmpty() || l.goal <= 0)) { l.item = null; l.goal = 0; }
+            l.goal = Math.min(l.goal, 99999);
+            l.have = -1;
         }
         w = Math.max(60, w);
         h = Math.max(30, h);

@@ -30,6 +30,13 @@ public class Preview {
             public String position() { return "XYZ 120 64 -380 (overworld)"; }
             public String clipboard() { return "раз\nдва"; }
             public void clipboard(String s) { }
+            public String key(String a) { return a.substring(0, 1).toUpperCase(); }
+            public void sound(String n, float v) { }
+            public void message(String t) { }
+            public int count(String id) { return 5; }
+            public String itemName(String id) { return id; }
+            public String heldItem() { return "minecraft:iron_ingot"; }
+            public String resolveItem(String t) { return t.contains(":") ? t : "minecraft:" + t; }
         };
         Path dir = Files.createTempDirectory("dogear");
         Path wf = dir.resolve("w/notes.json");

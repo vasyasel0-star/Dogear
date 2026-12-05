@@ -1,9 +1,11 @@
 {
   "schemaVersion": 1,
   "id": "dogear",
-  "version": "1.3.0",
+  "version": "1.4.0",
+  "authors": ["stx-mods"],
+  "icon": "logo.png",
   "name": "Dogear",
-  "description": "Notebook with checklists, bookmarks, drafts and on-screen widgets.",
+  "description": "Notebook with checklists, item goals, quick notes, search, bookmarks, drafts and on-screen widgets.",
   "license": "All Rights Reserved",
   "environment": "client",
   "entrypoints": { "client": ["dogear.fabric.DogearFabric"] },

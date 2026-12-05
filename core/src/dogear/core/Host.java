@@ -11,6 +11,14 @@ public interface Host {
     String key(String action);
     /** Звук интерфейса: flip, open, tick, done. Громкость 0..1. */
     void sound(String name, float volume);
+    /** Сколько предметов с таким id в инвентаре игрока; -1, если игрока нет или id неизвестен. */
+    int count(String itemId);
+    /** Название предмета на языке игры или null, если такого предмета нет. */
+    String itemName(String itemId);
+    /** id предмета в основной руке или null. */
+    String heldItem();
+    /** "iron_ingot" или "minecraft:iron_ingot" в полный id; null, если такого предмета нет. */
+    String resolveItem(String text);
     /** Короткое сообщение над панелью предметов. */
     void message(String text);
 }

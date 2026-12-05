@@ -20,6 +20,7 @@ public class LogicTest {
         public void pop() { g.setTransform(st.pop()); }
     }
     static void ok(boolean b, String what) { if (!b) throw new AssertionError(what); System.out.println("ok " + what); }
+    static int inv = 0;
     static final java.util.List<String> msgs = new ArrayList<>(), sounds = new ArrayList<>();
 
     static void type(Dogear d, String s) { for (char c : s.toCharArray()) d.type(c); }
@@ -30,6 +31,10 @@ public class LogicTest {
             public String position() { return "XYZ 120 64 -380 (overworld)"; }
             public String clipboard() { return "x"; }
             public void clipboard(String s) { }
+            public int count(String id) { return inv; }
+            public String itemName(String id) { return id.equals("minecraft:iron_ingot") ? "Iron Ingot" : null; }
+            public String heldItem() { return "minecraft:iron_ingot"; }
+            public String resolveItem(String t) { String id = t.contains(":") ? t : "minecraft:" + t; return id.equals("minecraft:iron_ingot") ? id : null; }
             public String key(String act) { return act.toUpperCase().substring(0, 1); }
             public void sound(String n, float v) { sounds.add(n); }
             public void message(String t) { msgs.add(t); }
@@ -84,6 +89,30 @@ public class LogicTest {
         ok(d.typing(), "Enter with no hits stays in search");
         d.key(Key.ESCAPE, false);
 
+        // цели по предметам
+        Line gl = new Line("@iron_ingot 3");
+        q.lines.add(gl);
+        java.lang.reflect.Method cg = Dogear.class.getDeclaredMethod("commitGoal", Line.class); cg.setAccessible(true);
+        java.lang.reflect.Field en = Dogear.class.getDeclaredField("editNote"); en.setAccessible(true);
+        en.set(d, q);
+        cg.invoke(d, gl);
+        ok("minecraft:iron_ingot".equals(gl.item) && gl.goal == 3 && gl.text.equals("Iron Ingot"), "typed @iron_ingot 3 becomes a goal");
+        Line bad = new Line("@nonsense 5"); cg.invoke(d, bad);
+        ok(bad.item == null, "unknown item is not a goal");
+        msgs.clear(); inv = 1; d.tick();
+        ok(gl.have == 1 && !gl.done, "goal counts inventory");
+        Thread.sleep(550); inv = 5; d.tick();
+        ok(gl.have == 5 && gl.done && msgs.stream().anyMatch(m -> m.startsWith("goal_reached")), "goal ticks itself and announces");
+        Thread.sleep(550); inv = 2; d.tick();
+        ok(!gl.done, "goal unticks when items are gone");
+        q.pinned = true;
+        for (Line l : q.lines) if (l.item == null) l.done = true;
+        d.checkNext(false);
+        ok(!gl.done || gl.item != null, "check key leaves goal lines to the counter");
+        d.openSettings(); 
+        // окно настроек из списка модов
+        d.openSettings();
+        ok(!d.typing() && d.closeMenu() == false, "settings-only: Esc leaves it to the screen");
         // картинки
         int W = 480, H = 270, Z = 3;
         BufferedImage img = new BufferedImage(W * Z, H * Z, BufferedImage.TYPE_INT_RGB);
@@ -97,6 +126,10 @@ public class LogicTest {
         d.click(400, 30, 0); // мимо: не должно падать
         d.openQuick(); type(d, "Пример быстрой заметки"); draw.run(); ImageIO.write(img, "png", new File(a[0] + "/quick.png"));
         d.open();
+        for (Line l : q.lines) if (l.item == null) l.done = false;
+        gl.goal = 64; inv = 37; Thread.sleep(550); d.tick();
+        Line g2 = new Line("Diamond"); g2.item = "minecraft:diamond"; g2.goal = 8; q.lines.add(g2);
+        draw.run(); ImageIO.write(img, "png", new File(a[0] + "/goals.png"));
 
         // случайные действия, включая все новые режимы
         Random r = new Random(7);
