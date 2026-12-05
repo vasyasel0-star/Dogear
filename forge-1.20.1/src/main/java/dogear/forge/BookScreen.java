@@ -56,7 +56,7 @@ public class BookScreen extends Screen {
     }
 
     @Override public boolean mouseScrolled(double x, double y, double delta) {
-        dogear.scroll((int) x, (int) y, delta);
+        dogear.scroll((int) x, (int) y, delta, hasControlDown());
         return true;
     }
 
@@ -65,6 +65,7 @@ public class BookScreen extends Screen {
     }
 
     @Override public boolean keyPressed(int code, int scan, int modifiers) {
+        if (code == GLFW.GLFW_KEY_ESCAPE && dogear.closeMenu()) return true;
         if (dogear.typing()) {
             dogear.key(map(code), hasShiftDown());
             return true;

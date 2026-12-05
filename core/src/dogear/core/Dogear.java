@@ -6,7 +6,7 @@ import java.util.List;
 
 /** Вся логика мода: окно книжки, виджеты, ввод. Ничего не знает о Minecraft. */
 public class Dogear {
-    private static final int HEAD = 15, LIST = 78, ROW = 10;
+    private static final int ROW = 11;
 
     private final Host host;
     private final Shelf global;
@@ -43,7 +43,7 @@ public class Dogear {
     public Dogear(Host host, Path configDir) {
         this.host = host;
         this.global = new Shelf(configDir.resolve("global.json"));
-        this.win = Window.load(configDir.resolve("window.json"));
+        this.win = Window.load(configDir.resolve("book.json"));
     }
 
     // ---------- мир ----------
@@ -58,6 +58,7 @@ public class Dogear {
     public void leaveWorld() {
         save();
         world = null;
+        menu = null;
         stopEdit();
         selected = null;
         trashNote = null;
@@ -105,6 +106,7 @@ public class Dogear {
     }
 
     public void close() {
+        menu = null;
         stopEdit();
         drag = null;
         dragMode = 0;
@@ -232,7 +234,7 @@ public class Dogear {
         if (!widgetsHidden) drawWidgets(g, null);
     }
 
-    /** Открытый режим: книжка и редактируемые виджеты. */
+    /** Открытый режим: книжка, редактируемые виджеты и всплывающее меню. */
     public void renderScreen(Gfx g, int w, int h, int mx, int my) {
         screenW = w; screenH = h;
         ui.clear();
@@ -241,65 +243,106 @@ public class Dogear {
         widgetNotes.clear();
         if (!widgetsHidden) drawWidgets(g, ui);
         drawBook(g);
-        String hint = ui.hint();
+        ui.reset();
+        if (menu != null) drawMenu(g);
+        String hint = menu == null ? ui.hint() : null;
         if (hint != null) {
-            int tw = g.width(hint) + 6;
-            int x = Math.max(0, Math.min(mx + 8, w - tw)), y = Math.min(my + 10, h - 13);
-            g.fill(x, y, x + tw, y + 13, 0xF0100808);
-            g.text(hint, x + 3, y + 3, Theme.LIGHT);
+            int tw = g.width(hint) + 8;
+            int x = Math.max(0, Math.min(mx + 8, w - tw)), y = Math.min(my + 10, h - 14);
+            Ui.round(g, x, y, tw, 14, 4, Theme.LEATHER_DARK);
+            g.text(hint, x + 4, y + 3, Theme.CREAM);
         }
     }
 
-    private void button(Gfx g, int x, int y, int w, String label, boolean on, String hint, Runnable r) {
-        boolean hover = ui.mx >= x && ui.mx < x + w && ui.my >= y && ui.my < y + 12;
-        g.fill(x, y, x + w, y + 12, on ? Theme.TABS[3] : hover ? Theme.COVER : Theme.COVER_DARK);
-        g.text(label, x + (w - g.width(label)) / 2, y + 2, Theme.LIGHT);
-        ui.area(x, y, w, 12, hint == null ? null : host.tr(hint), (a, b, c) -> r.run());
+    private void button(Gfx g, int x, int y, int w, String label, int color, String hint, Ui.Click c) {
+        boolean dark = color == Theme.ACCENT || color == Theme.LEATHER_LIGHT || color == Theme.GOLD;
+        boolean hover = ui.over(x, y, w, 13);
+        Ui.round(g, x, y + 1, w, 13, 4, 0x40200C00);
+        Ui.round(g, x, y, w, 13, 4, color);
+        if (hover) Ui.round(g, x, y, w, 13, 4, 0x30FFFFFF);
+        int ink = color == Theme.GOLD ? Theme.LEATHER_DARK : dark ? Theme.CREAM : Theme.TEXT;
+        g.text(label, x + (w - g.width(label)) / 2, y + 3, ink);
+        ui.area(x, y, w, 13, hint == null ? null : host.tr(hint), c);
     }
 
     private void drawBook(Gfx g) {
         win.fit(screenW, screenH);
-        float t = Math.min(1f, (System.currentTimeMillis() - openedAt) / 280f);
+        float t = Math.min(1f, (System.currentTimeMillis() - openedAt) / 260f);
         float ease = 1 - (1 - t) * (1 - t) * (1 - t);
-        int x = win.x + Math.round((screenW - win.x) * (1 - ease)), y = win.y;
-        int w = win.w, h = win.collapsed ? HEAD : win.h;
-
-        g.fill(x - 2, y - 2, x + w + 2, y + h + 2, Theme.COVER_DARK);
-        g.fill(x, y, x + w, y + h, Theme.COVER);
-        ui.area(x - 2, y - 2, w + 4, h + 4, null, (a, b, c) -> stopEdit());
-        ui.area(x, y, w, HEAD, null, (mx, my, b) -> { dragMode = 1; drag = null; grabX = mx - win.x; grabY = my - win.y; });
-        Ui.icon(g, x + 3, y);
-        g.text("Dogear", x + 20, y + 4, Theme.LIGHT);
-        button(g, x + w - 28, y + 2, 12, win.collapsed ? "+" : "_", false, "collapse", () -> { win.collapsed = !win.collapsed; stopEdit(); win.touch(); });
-        button(g, x + w - 14, y + 2, 12, "x", false, "close", () -> closeRequested = true);
-        if (win.collapsed) return;
-
-        int top = y + HEAD;
-        int half = (w - 4) / 2;
-        if (world != null) {
-            button(g, x + 2, top, half - 1, host.tr("tab_world"), !globalTab, null, () -> { globalTab = false; listScroll = 0; select(null); });
-            button(g, x + 3 + half, top, w - half - 5, host.tr("tab_global"), globalTab, null, () -> { globalTab = true; listScroll = 0; select(null); });
-        } else {
-            button(g, x + 2, top, w - 4, host.tr("tab_global"), true, null, () -> {});
-        }
-        top += 14;
-        int bottom = y + h - 3;
-        g.fill(x + 3, top, x + w - 3, bottom, Theme.PAPER);
-        g.fill(x + 3 + LIST, top, x + 4 + LIST, bottom, Theme.PAPER_SHADE);
-
+        int px = win.x + Math.round((screenW - win.x) * (1 - ease));
+        int w = win.w, h = win.h;
         if (selected != null && !shelf().notes.contains(selected)) select(null);
         if (selected == null && !shelf().notes.isEmpty()) selected = ordered().get(0);
 
-        drawList(g, x + 3, top, bottom);
-        if (selected != null) drawNote(g, selected, x + 6 + LIST, top, x + w - 5, bottom);
-        else g.text(Ui.fit(g, host.tr("empty"), w - LIST - 14), x + LIST + 9, top + 20, Theme.FADED);
+        g.push(px, win.y, win.scale);
+        ui.transform(px, win.y, win.scale);
+        int left = win.hideList ? 0 : Math.min(76, w / 3);
+        // тень, кожаная обложка, строчка и стопка страниц
+        Ui.round(g, -5, -1, w + 15, h + 12, 12, 0x28000000);
+        Ui.round(g, -6, -3, w + 14, h + 12, 11, 0x38000000);
+        Ui.round(g, -7, -5, w + 14, h + 12, 10, Theme.LEATHER_DARK);
+        Ui.round(g, -6, -5, w + 12, h + 10, 9, Theme.LEATHER);
+        Ui.round(g, -5, -4, w + 10, 22, 8, Theme.LEATHER_LIGHT);
+        Ui.stitches(g, -4, -3, w + 3, h + 4, 0x90E0B65C);
+        if (selected != null) Ui.ribbon(g, w - 38, h - 4, 15, Theme.TABS[selected.color]);
+        Ui.round(g, -1, 19, w + 2, h - 17, 6, Theme.PAPER_EDGE);
+        if (left > 0) {
+            Ui.round(g, 0, 19, left, h - 19, 5, Theme.PAPER);
+            Ui.round(g, left + 1, 19, w - left - 1, h - 19, 5, Theme.PAPER);
+            for (int i = 0; i < 5; i++) {
+                int shade = (0x34 - i * 10) << 24 | 0x5A3818;
+                g.fill(left - 1 - i, 20, left - i, h - 1, shade);
+                g.fill(left + 1 + i, 20, left + 2 + i, h - 1, shade);
+            }
+        } else {
+            Ui.round(g, 0, 19, w, h - 19, 5, Theme.PAPER);
+        }
+        ui.area(-7, -5, w + 14, h + 12, null, (a, b, c) -> stopEdit());
+
+        // шапка: за неё таскаем
+        ui.area(-7, -5, w + 14, 24, null, (mx, my, b) -> { dragMode = 1; drag = null; grabX = mx - win.x; grabY = my - win.y; });
+        button(g, 3, 3, 14, "≡", Theme.BUTTON, "toggle_list", (a, b, c) -> { win.hideList = !win.hideList; win.touch(); });
+        button(g, w - 17, 3, 14, "x", Theme.BUTTON, "close", (a, b, c) -> closeRequested = true);
+        int right = w - 20;
+        if (selected != null) {
+            Note n = selected;
+            button(g, right - 14, 3, 14, "...", Theme.BUTTON, "menu", (mx, my, c) -> noteMenu(n, mx, my));
+            right -= 16;
+            String pin = host.tr(n.pinned ? "unpin_short" : "pin_short");
+            int pw = g.width(pin) + 8;
+            button(g, right - pw, 3, pw, pin, n.pinned ? Theme.GOLD : Theme.BUTTON, "pin", (a, b, c) -> togglePin(n));
+            right -= pw + 3;
+            boolean titleEdit = editing && editNote == n && editLine == null;
+            int max = right - 22, from = 0;
+            if (titleEdit) while (from < cursor && g.width(n.title.substring(from, cursor)) > max - 2) from++;
+            g.text(Ui.fit(g, n.title.substring(from), max), 22, 6, Theme.CREAM);
+            if (titleEdit && blink()) {
+                int cx = 22 + g.width(n.title.substring(from, cursor));
+                g.fill(cx, 4, cx + 1, 15, Theme.CREAM);
+            }
+            ui.area(21, 3, max, 13, host.tr("rename"), (a, b, c) -> edit(n, null, n.title.length()));
+        } else {
+            g.text("Dogear", 22, 6, Theme.GOLD);
+        }
+
+        if (left > 0) drawList(g, left, 19, h);
+        if (selected != null) drawNote(g, selected, left + 8, 23, w - 6, h);
+        else {
+            int bw = Math.min(w - left - 12, g.width("+ " + host.tr("new_note")) + 14);
+            button(g, left + (w - left - bw) / 2, h / 2, bw, "+ " + host.tr("new_note"), Theme.ACCENT, null, (a, b, c) -> newNote());
+        }
 
         if (trashNote != null || trashLine != null) {
-            int bw = g.width(host.tr("undo")) + 8;
-            button(g, x + w - bw - 14, y + 2 + h - HEAD - 2, bw, host.tr("undo"), true, null, this::undo);
+            int bw = g.width(host.tr("undo")) + 10;
+            button(g, w - bw - 14, h - 17, bw, host.tr("undo"), Theme.ACCENT, null, (a, b, c) -> undo());
         }
-        for (int i = 0; i < 3; i++) g.fill(x + w - 2 - i * 3, y + h - 8 + i * 3, x + w, y + h - 7 + i * 3, Theme.LIGHT);
-        ui.area(x + w - 9, y + h - 9, 11, 11, host.tr("resize"), (mx, my, b) -> { dragMode = 2; drag = null; grabX = win.w - mx; grabY = win.h - my; });
+        Ui.grip(g, w, h, Theme.LEATHER);
+        ui.area(w - 11, h - 11, 12, 12, host.tr("resize"), (mx, my, b) -> {
+            dragMode = 2; drag = null;
+            grabX = Math.round(win.w * win.scale) - mx; grabY = Math.round(win.h * win.scale) - my;
+        });
+        ui.reset();
+        g.pop();
     }
 
     private List<Note> ordered() {
@@ -308,59 +351,32 @@ public class Dogear {
         return l;
     }
 
-    private void drawList(Gfx g, int x, int top, int bottom) {
-        button(g, x + 2, top + 2, LIST - 4, "+ " + host.tr("new"), false, null, this::newNote);
+    private void drawList(Gfx g, int w, int top, int bottom) {
+        int y = top + 4;
+        if (world != null) {
+            String label = host.tr(globalTab ? "tab_global" : "tab_world");
+            button(g, 3, y, w - 6, Ui.fit(g, label, w - 10), Theme.LEATHER_LIGHT, "switch_tab", (a, b, c) -> { globalTab = !globalTab; listScroll = 0; select(null); });
+        } else {
+            g.text(Ui.fit(g, host.tr("tab_global"), w - 6), 4, y + 3, Theme.FADED);
+        }
+        y += 16;
         List<Note> notes = ordered();
-        int visible = Math.max(1, (bottom - top - 17) / 13);
+        int visible = Math.max(1, (bottom - y - 18) / 13);
         maxListScroll = Math.max(0, notes.size() - visible);
         listScroll = Math.max(0, Math.min(listScroll, maxListScroll));
-        int y = top + 17;
-        for (int i = listScroll; i < notes.size() && y + 12 <= bottom; i++, y += 13) {
+        for (int i = listScroll; i < notes.size() && i < listScroll + visible; i++, y += 13) {
             Note n = notes.get(i);
-            if (n == selected) g.fill(x + 1, y, x + LIST - 1, y + 12, Theme.SELECT);
-            g.fill(x + 2, y + 1, x + (n.bookmark ? 8 : 5), y + 11, Theme.TABS[n.color]);
-            String name = (n.draft ? "~ " : "") + n.title;
-            g.text(Ui.fit(g, name, LIST - 15), x + 11, y + 2, n.draft ? Theme.FADED : Theme.INK);
-            ui.area(x + 1, y, LIST - 2, 12, null, (a, b, c) -> select(n));
+            if (n == selected) Ui.box(g, 2, y, w - 5, 12, Theme.HOVER);
+            else if (ui.over(2, y, w - 4, 12)) Ui.box(g, 2, y, w - 5, 12, Theme.SELECT);
+            g.fill(4, y + 2, n.bookmark ? 8 : 6, y + 10, Theme.TABS[n.color]);
+            g.text(Ui.fit(g, (n.draft ? "~ " : "") + n.title, w - 13), 10, y + 2, n.draft ? Theme.FADED : Theme.TEXT);
+            ui.area(2, y, w - 4, 12, null, (mx, my, b) -> { select(n); if (b == 1) noteMenu(n, mx, my); });
         }
+        button(g, 4, bottom - 17, w - 6, "+ " + host.tr("new"), Theme.ACCENT, null, (a, b, c) -> newNote());
     }
 
-    private void drawNote(Gfx g, Note n, int x, int top, int right, int bottom) {
-        boolean titleEdit = editing && editNote == n && editLine == null;
-        String title = n.title;
-        int from = 0;
-        if (titleEdit) while (from < cursor && g.width(title.substring(from, cursor)) > right - x - 4) from++;
-        g.text(Ui.fit(g, title.substring(from), right - x), x, top + 3, Theme.INK);
-        if (titleEdit && blink()) {
-            int cx = x + g.width(title.substring(from, cursor));
-            g.fill(cx, top + 2, cx + 1, top + 12, Theme.INK);
-        }
-        g.fill(x, top + 13, right, top + 14, Theme.TABS[n.color]);
-        ui.area(x, top, right - x, 13, host.tr("rename"), (a, b, c) -> edit(n, null, n.title.length()));
-
-        String[][] tools = {{"P", "pin"}, {"*", "bookmark"}, {"~", "draft"}, {"C", "color"},
-                {"1.", "numbered"}, {"^", "sort"}, {"XYZ", "coords"}, {"DEL", "delete"}};
-        boolean[] on = {n.pinned, n.bookmark, n.draft, false, n.numbered, false, false, false};
-        Runnable[] act = {
-                () -> togglePin(n),
-                () -> { n.bookmark = !n.bookmark; changed(n); },
-                () -> { n.draft = !n.draft; changed(n); },
-                () -> { n.color = (n.color + 1) % Theme.TABS.length; changed(n); },
-                () -> { n.numbered = !n.numbered; changed(n); },
-                () -> { stopEdit(); n.sort(); changed(n); },
-                () -> { String p = host.position(); if (p != null) addLine(n, n.lines.size(), p, 0); },
-                () -> removeNote(n)
-        };
-        int bx = x, by = top + 16;
-        for (int i = 0; i < tools.length; i++) {
-            int bw = Math.max(12, g.width(tools[i][0]) + 4);
-            if (bx + bw > right) { bx = x; by += 13; }
-            button(g, bx, by, bw, tools[i][0], on[i], tools[i][1], act[i]);
-            bx += bw + 1;
-        }
-
-        int listTop = by + 15, listBottom = bottom - 13;
-        // раскладка всех пунктов в виртуальные строки
+    private void drawNote(Gfx g, Note n, int x, int top, int right, int h) {
+        int listTop = top + 1, listBottom = h - 19;
         List<int[]> rows = new ArrayList<>();       // {пункт, начало, конец}
         int cursorRow = -1;
         for (int i = 0; i < n.lines.size(); i++) {
@@ -381,51 +397,192 @@ public class Dogear {
         }
         scroll = Math.max(0, Math.min(scroll, maxScroll));
 
+        for (int i = 1; i <= visible; i++) g.fill(x - 2, listTop + i * ROW - 2, right, listTop + i * ROW - 1, Theme.RULE);
         int y = listTop;
         for (int r = scroll; r < rows.size() && r < scroll + visible; r++, y += ROW) {
             int[] row = rows.get(r);
             Line l = n.lines.get(row[0]);
             int ix = x + l.indent * 8;
-            int tx = right - 9 - textWidth(g, n, row[0], x, right);
+            int tx = right - 12 - textWidth(g, n, row[0], x, right);
+            boolean hover = menu == null && ui.over(x - 2, y - 1, right - x + 2, ROW);
+            if (hover || (editing && editLine == l)) g.fill(x - 2, y - 1, right, y + ROW - 2, 0x28C08A30);
+            // левая кнопка — править, правая — меню пункта
+            ui.area(x - 2, y - 1, right - x + 2, ROW, null, (mx, my, b) -> {
+                if (b == 1) lineMenu(n, l, mx, my); else edit(n, l, l.text.length());
+            });
+            if (l.priority > 0) g.fill(x - 3, y - 1, x - 1, y + ROW - 1, Theme.PRIORITY[l.priority]);
             if (row[1] == 0) {
-                g.fill(ix, y, ix + 3, y + 8, Theme.PRIORITY[l.priority]);
-                ui.area(ix - 1, y, 5, ROW, host.tr("priority"), (a, b, c) -> { l.priority = (l.priority + (c == 1 ? 3 : 1)) % 4; changed(n); });
-                Ui.check(g, ix + 5, y, l.done);
-                ui.area(ix + 5, y, 9, ROW, null, (a, b, c) -> { l.done = !l.done; changed(n); });
-                if (n.numbered) g.text(n.number(row[0]), ix + 16, y, Theme.FADED);
+                Ui.check(g, ix + 1, y, l.done, Theme.TABS[n.color]);
+                ui.area(ix, y - 1, 11, ROW, null, (a, b, c) -> { l.done = !l.done; changed(n); });
+                if (n.numbered) g.text(n.number(row[0]), ix + 13, y, Theme.FADED);
             }
             String part = l.text.substring(row[1], row[2]);
-            g.text(part, tx, y, l.done ? Theme.FADED : Theme.INK);
+            if (l.text.isEmpty() && !(editing && editLine == l)) g.text(Ui.fit(g, host.tr("placeholder"), right - 12 - tx), tx, y, Theme.FADED);
+            g.text(part, tx, y, l.done ? Theme.FADED : Theme.TEXT);
             if (l.done && !part.isEmpty()) g.fill(tx, y + 4, tx + g.width(part), y + 5, Theme.FADED);
             if (r == cursorRow && blink()) {
                 int cx = tx + g.width(l.text.substring(row[1], cursor));
-                g.fill(cx, y - 1, cx + 1, y + 9, Theme.INK);
+                g.fill(cx, y - 1, cx + 1, y + 9, Theme.ACCENT);
             }
-            final int start = row[1], end = row[2];
-            ui.area(tx, y, right - 9 - tx, ROW, null, (mx, my, c) -> {
-                int at = start;
-                while (at < end && tx + g.width(l.text.substring(start, at + 1)) <= mx + 2) at++;
+            final int start = row[1], end = row[2], textX = tx;
+            final String text = l.text;
+            final int[] widths = new int[end - start + 1];
+            for (int i = start; i <= end; i++) widths[i - start] = g.width(text.substring(start, i));
+            final float sc = win.scale;
+            final int originX = win.x;
+            ui.area(tx, y - 1, right - 11 - tx, ROW, null, (mx, my, b) -> {
+                if (b == 1) { lineMenu(n, l, mx, my); return; }
+                int local = Math.round((mx - originX) / sc) - textX, at = start;
+                while (at < end && widths[at - start + 1] <= local + 2) at++;
                 edit(n, l, at);
             });
-            if (row[1] == 0) {
-                g.text("x", right - 6, y, Theme.FADED);
-                ui.area(right - 8, y, 9, ROW, host.tr("delete_line"), (a, b, c) -> removeLine(n, l));
+            if (row[1] == 0 && hover) {
+                g.text("...", right - 10, y - 1, Theme.TEXT);
+                ui.area(right - 12, y - 1, 12, ROW, host.tr("line_menu"), (mx, my, c) -> lineMenu(n, l, mx, my));
             }
         }
-        button(g, x, bottom - 12, 12, "+", false, "add_line", () -> {
-            addLine(n, n.lines.size(), "", 0);
+        int bw = g.width("+ " + host.tr("add_short")) + 10;
+        button(g, x, h - 17, bw, "+ " + host.tr("add_short"), Theme.BUTTON, "add_line", (a, b, c) -> addLine(n, n.lines.size(), "", 0));
+        int cw = g.width("XYZ") + 8;
+        button(g, x + bw + 3, h - 17, cw, "XYZ", Theme.BUTTON, "coords", (a, b, c) -> {
+            String p = host.position();
+            if (p != null) { addLine(n, n.lines.size(), p, 0); stopEdit(); }
         });
-        String count = n.doneCount() + "/" + n.lines.size() + (maxScroll > 0 ? "  ↕" : "");
-        g.text(count, x + 17, bottom - 10, Theme.FADED);
+        if (trashNote == null && trashLine == null) {
+            String count = n.doneCount() + "/" + n.lines.size();
+            if (x + bw + cw + 8 + g.width(count) < right - 10) g.text(count, x + bw + cw + 8, h - 14, Theme.FADED);
+        }
+        if (maxScroll > 0) {
+            int len = listBottom - listTop, bar = Math.max(6, len * visible / rows.size());
+            int by = listTop + (len - bar) * scroll / maxScroll;
+            g.fill(right + 1, by, right + 3, by + bar, Theme.HOVER);
+        }
     }
 
     private int textWidth(Gfx g, Note n, int i, int x, int right) {
         Line l = n.lines.get(i);
-        int used = l.indent * 8 + 16 + (n.numbered ? g.width(n.number(i)) + 3 : 0);
-        return Math.max(20, right - 9 - x - used);
+        int used = l.indent * 8 + 13 + (n.numbered ? g.width(n.number(i)) + 3 : 0);
+        return Math.max(20, right - 12 - x - used);
     }
 
     private static boolean blink() { return System.currentTimeMillis() / 500 % 2 == 0; }
+
+    // ---------- меню ----------
+
+    private static class Item {
+        final String label; final int color; final boolean stay; final Runnable run;
+        Item(String label, int color, boolean stay, Runnable run) { this.label = label; this.color = color; this.stay = stay; this.run = run; }
+    }
+
+    private java.util.function.Supplier<List<Item>> menu;
+    private int menuX, menuY;
+
+    private void showMenu(int x, int y, java.util.function.Supplier<List<Item>> items) {
+        menu = items;
+        menuX = x;
+        menuY = y;
+    }
+
+    private Item item(String key, Runnable r) { return new Item(host.tr(key), 0, false, r); }
+    private Item toggle(String key, boolean on, Runnable r) { return new Item((on ? "• " : "  ") + host.tr(key), 0, true, r); }
+
+    private void noteMenu(Note n, int x, int y) {
+        stopEdit();
+        showMenu(x, y, () -> {
+            List<Item> l = new ArrayList<>();
+            l.add(item("rename", () -> edit(n, null, n.title.length())));
+            l.add(toggle("pin", n.pinned, () -> togglePin(n)));
+            l.add(toggle("bookmark", n.bookmark, () -> { n.bookmark = !n.bookmark; changed(n); }));
+            l.add(toggle("draft", n.draft, () -> { n.draft = !n.draft; changed(n); }));
+            l.add(toggle("numbered", n.numbered, () -> { n.numbered = !n.numbered; changed(n); }));
+            l.add(new Item(host.tr("color"), Theme.TABS[n.color], true, () -> { n.color = (n.color + 1) % Theme.TABS.length; changed(n); }));
+            l.add(item("sort", () -> { n.sort(); changed(n); }));
+            l.add(new Item(host.tr("book_bigger") + "  " + Math.round(win.scale * 100) + "%", 0, true, () -> scaleBook(0.1f)));
+            l.add(new Item(host.tr("book_smaller"), 0, true, () -> scaleBook(-0.1f)));
+            l.add(new Item(host.tr("delete"), Theme.DANGER, false, () -> removeNote(n)));
+            return l;
+        });
+    }
+
+    private void lineMenu(Note n, Line line, int x, int y) {
+        stopEdit();
+        showMenu(x, y, () -> {
+            List<Item> l = new ArrayList<>();
+            String[] names = {"prio0", "prio1", "prio2", "prio3"};
+            for (int p = 3; p >= 0; p--) {
+                final int v = p;
+                l.add(new Item((line.priority == p ? "• " : "  ") + host.tr(names[p]), Theme.PRIORITY[p], false, () -> { line.priority = v; changed(n); }));
+            }
+            l.add(item("indent_in", () -> { line.indent = Math.min(2, line.indent + 1); changed(n); }));
+            l.add(item("indent_out", () -> { line.indent = Math.max(0, line.indent - 1); changed(n); }));
+            l.add(new Item(host.tr("move_up"), 0, true, () -> move(n, line, -1)));
+            l.add(new Item(host.tr("move_down"), 0, true, () -> move(n, line, 1)));
+            l.add(item("copy", () -> host.clipboard(line.text)));
+            l.add(new Item(host.tr("delete_line"), Theme.DANGER, false, () -> removeLine(n, line)));
+            return l;
+        });
+    }
+
+    private void widgetMenu(Note n, int x, int y) {
+        stopEdit();
+        showMenu(x, y, () -> {
+            List<Item> l = new ArrayList<>();
+            l.add(new Item(host.tr("bigger") + "  " + Math.round(n.scale * 100) + "%", 0, true, () -> scaleNote(n, 0.1f)));
+            l.add(new Item(host.tr("smaller"), 0, true, () -> scaleNote(n, -0.1f)));
+            l.add(new Item(host.tr("opacity") + "  " + (n.alpha + 1) + "/4", 0, true, () -> { n.alpha = (n.alpha + 1) % 4; changed(n); }));
+            l.add(toggle("collapse", n.collapsed, () -> { n.collapsed = !n.collapsed; changed(n); }));
+            l.add(item("open_in_book", () -> { globalTab = owner(n) == global; select(n); }));
+            l.add(new Item(host.tr("unpin"), Theme.DANGER, false, () -> togglePin(n)));
+            return l;
+        });
+    }
+
+    private void move(Note n, Line l, int d) {
+        int i = n.lines.indexOf(l), j = i + d;
+        if (i < 0 || j < 0 || j >= n.lines.size()) return;
+        java.util.Collections.swap(n.lines, i, j);
+        changed(n);
+    }
+
+    private void scaleBook(float d) {
+        win.scale = Math.max(0.5f, Math.min(1.5f, win.scale + d));
+        win.touch();
+    }
+
+    private void scaleNote(Note n, float d) {
+        n.scale = Math.max(0.5f, Math.min(1.5f, n.scale + d));
+        changed(n);
+    }
+
+    private void drawMenu(Gfx g) {
+        List<Item> items = menu.get();
+        int w = 60;
+        for (Item i : items) w = Math.max(w, g.width(i.label) + 20);
+        int step = Math.max(9, Math.min(13, (screenH - 8) / items.size()));
+        int h = items.size() * step + 4;
+        int x = Math.max(2, Math.min(menuX, screenW - w - 2)), y = Math.max(2, Math.min(menuY, screenH - h - 2));
+        ui.area(0, 0, screenW, screenH, null, (a, b, c) -> menu = null);
+        Ui.round(g, x + 1, y + 2, w + 2, h + 2, 7, 0x50000000);
+        Ui.round(g, x - 2, y - 2, w + 4, h + 4, 7, Theme.LEATHER);
+        Ui.round(g, x, y, w, h, 5, Theme.PAPER);
+        ui.area(x, y, w, h, null, (a, b, c) -> { });
+        int iy = y + 2;
+        for (Item i : items) {
+            if (ui.over(x + 2, iy, w - 4, step)) Ui.box(g, x + 2, iy, w - 4, step, Theme.HOVER);
+            if (i.color != 0) g.fill(x + w - 9, iy + step / 2 - 2, x + w - 5, iy + step / 2 + 2, i.color);
+            g.text(i.label, x + 6, iy + (step - 8) / 2, i.color == Theme.DANGER ? Theme.DANGER : Theme.TEXT);
+            ui.area(x + 2, iy, w - 4, step, null, (a, b, c) -> { if (!i.stay) menu = null; i.run.run(); });
+            iy += step;
+        }
+    }
+
+    public boolean closeMenu() {
+        if (menu == null) return false;
+        menu = null;
+        return true;
+    }
+
+    // ---------- виджеты ----------
 
     private void drawWidgets(Gfx g, Ui u) {
         for (Shelf s : shelves()) for (Note n : s.notes) if (n.pinned) drawWidget(g, n, u);
@@ -436,38 +593,28 @@ public class Dogear {
         int w = n.w, h = n.collapsed ? 13 : n.h;
         int x = Math.max(0, Math.min(n.x, screenW - Math.round(w * sc)));
         int y = Math.max(0, Math.min(n.y, screenH - Math.round(13 * sc)));
-        int a = new int[]{0x50, 0x90, 0xD0, 0xFF}[n.alpha] << 24;
+        int alpha = new int[]{0x40, 0x80, 0xC0, 0xF4}[n.alpha] << 24;
         g.push(x, y, sc);
-        g.fill(0, 0, w, h, a | (Theme.PAPER & 0xFFFFFF));
-        g.fill(0, 0, w, 13, Theme.COVER);
-        g.fill(0, 0, 3, h, Theme.TABS[n.color]);
-        int titleW = w - (u != null ? 62 : 36);
-        g.text(Ui.fit(g, n.title, titleW), 6, 3, Theme.LIGHT);
+        Ui.round(g, 1, 2, w, h, 7, 0x30000000);
+        Ui.round(g, -2, -2, w + 4, h + 4, 8, alpha | (Theme.LEATHER & 0xFFFFFF));
+        if (!n.collapsed) Ui.round(g, 0, 13, w, h - 13, 5, alpha | (Theme.PAPER & 0xFFFFFF));
+        Ui.ribbon(g, w - (u != null ? 44 : 38), h - 2, 6, Theme.TABS[n.color]);
+        Ui.round(g, 2, 3, 4, 7, 2, Theme.TABS[n.color]);
+        g.text(Ui.fit(g, n.title, w - (u != null ? 40 : 36)), 9, 3, Theme.CREAM);
         if (u == null) {
             String c = n.doneCount() + "/" + n.lines.size();
-            g.text(c, w - g.width(c) - 3, 3, Theme.LIGHT);
-        }
-        if (u != null) {
+            g.text(c, w - g.width(c) - 3, 3, Theme.GOLD);
+        } else {
+            u.transform(x, y, sc);
             widgetBoxes.add(new int[]{x, y, Math.round(w * sc), Math.round(h * sc)});
             widgetNotes.add(n);
-            u.area(x, y, Math.round(w * sc), Math.round(h * sc), null, (p, q, c) -> stopEdit());
-            u.area(x, y, Math.round(w * sc), Math.round(13 * sc), null, (mx, my, c) -> { dragMode = 1; drag = n; grabX = mx - x; grabY = my - y; });
-            String[] labels = {"-", "+", "o", n.collapsed ? "v" : "_", "x"};
-            String[] hints = {"smaller", "bigger", "opacity", "collapse", "unpin"};
-            Runnable[] act = {
-                    () -> { n.scale = Math.max(0.5f, n.scale - 0.125f); changed(n); },
-                    () -> { n.scale = Math.min(1.5f, n.scale + 0.125f); changed(n); },
-                    () -> { n.alpha = (n.alpha + 1) % 4; changed(n); },
-                    () -> { n.collapsed = !n.collapsed; changed(n); },
-                    () -> togglePin(n)
-            };
-            for (int i = 0; i < labels.length; i++) {
-                int bx = w - 55 + i * 11;
-                g.fill(bx, 1, bx + 10, 12, Theme.COVER_DARK);
-                g.text(labels[i], bx + (10 - g.width(labels[i])) / 2, 3, Theme.LIGHT);
-                Runnable r = act[i];
-                u.area(x + Math.round(bx * sc), y, Math.round(10 * sc), Math.round(13 * sc), host.tr(hints[i]), (p, q, c) -> r.run());
-            }
+            u.area(0, 0, w, h, null, (mx, my, b) -> { stopEdit(); if (b == 1) widgetMenu(n, mx, my); });
+            u.area(0, 0, w, 13, host.tr("widget_hint"), (mx, my, b) -> {
+                if (b == 1) { widgetMenu(n, mx, my); return; }
+                dragMode = 1; drag = n; grabX = mx - x; grabY = my - y;
+            });
+            button(g, w - 28, -1, 13, "...", Theme.BUTTON, "menu", (mx, my, c) -> widgetMenu(n, mx, my));
+            button(g, w - 14, -1, 13, "x", Theme.BUTTON, "unpin", (a, b, c) -> togglePin(n));
         }
         if (!n.collapsed) {
             int offset = Math.max(0, Math.min(widgetScroll.getOrDefault(n, 0), n.lines.size() - 1));
@@ -475,30 +622,28 @@ public class Dogear {
             int ly = 16;
             for (int i = offset; i < n.lines.size() && ly + 9 <= h; i++) {
                 Line l = n.lines.get(i);
-                int ix = 5 + l.indent * 7;
-                g.fill(ix, ly, ix + 2, ly + 8, Theme.PRIORITY[l.priority]);
-                Ui.check(g, ix + 4, ly, l.done);
-                if (u != null) {
-                    u.area(x + Math.round((ix + 4) * sc), y + Math.round(ly * sc), Math.round(9 * sc), Math.round(ROW * sc), null,
-                            (p, q, c) -> { l.done = !l.done; changed(n); });
-                }
-                int tx = ix + 15;
+                int ix = 4 + l.indent * 7;
+                if (l.priority > 0) g.fill(1, ly, 3, ly + 8, Theme.PRIORITY[l.priority]);
+                Ui.check(g, ix, ly, l.done, Theme.TABS[n.color]);
+                if (u != null) u.area(ix - 1, ly - 1, 11, ROW, null, (a, b, c) -> { l.done = !l.done; changed(n); });
+                int tx = ix + 11;
                 String text = (n.numbered ? n.number(i) + " " : "") + l.text;
                 for (int[] s : Ui.wrap(g, text, w - tx - 3)) {
                     if (ly + 9 > h) break;
                     String part = text.substring(s[0], s[1]);
-                    g.text(part, tx, ly, l.done ? Theme.FADED : Theme.INK);
+                    g.text(part, tx, ly, l.done ? Theme.FADED : Theme.TEXT);
                     if (l.done) g.fill(tx, ly + 4, tx + g.width(part), ly + 5, Theme.FADED);
                     ly += ROW;
                 }
             }
             if (u != null) {
-                g.fill(w - 6, h - 2, w, h, Theme.COVER);
-                g.fill(w - 2, h - 6, w, h, Theme.COVER);
-                u.area(x + Math.round((w - 8) * sc), y + Math.round((h - 8) * sc), Math.round(8 * sc) + 1, Math.round(8 * sc) + 1,
-                        host.tr("resize"), (mx, my, c) -> { dragMode = 2; drag = n; grabX = Math.round(n.w * sc) - mx; grabY = Math.round(n.h * sc) - my; });
+                Ui.grip(g, w, h, Theme.LEATHER);
+                u.area(w - 11, h - 11, 11, 11, host.tr("resize"), (mx, my, c) -> {
+                    dragMode = 2; drag = n; grabX = Math.round(n.w * sc) - mx; grabY = Math.round(n.h * sc) - my;
+                });
             }
         }
+        if (u != null) u.reset();
         g.pop();
     }
 
@@ -510,7 +655,7 @@ public class Dogear {
         if (dragMode == 0) return;
         if (drag == null) {
             if (dragMode == 1) { win.x = mx - grabX; win.y = my - grabY; }
-            else { win.w = mx + grabX; win.h = my + grabY; }
+            else { win.w = Math.round((mx + grabX) / win.scale); win.h = Math.round((my + grabY) / win.scale); }
             win.fit(screenW, screenH);
             win.touch();
         } else {
@@ -518,8 +663,8 @@ public class Dogear {
                 drag.x = Math.max(0, Math.min(mx - grabX, screenW - Math.round(drag.w * drag.scale)));
                 drag.y = Math.max(0, Math.min(my - grabY, screenH - Math.round(13 * drag.scale)));
             } else {
-                drag.w = Math.max(80, Math.min(300, Math.round((mx + grabX) / drag.scale)));
-                drag.h = Math.max(40, Math.min(300, Math.round((my + grabY) / drag.scale)));
+                drag.w = Math.max(60, Math.min(300, Math.round((mx + grabX) / drag.scale)));
+                drag.h = Math.max(30, Math.min(300, Math.round((my + grabY) / drag.scale)));
             }
             changed(drag);
         }
@@ -529,10 +674,14 @@ public class Dogear {
         if (dragMode != 0) { dragMode = 0; drag = null; save(); }
     }
 
-    public void scroll(int mx, int my, double delta) {
+    /** Колесо листает, Ctrl + колесо меняет размер того, что под курсором. */
+    public void scroll(int mx, int my, double delta, boolean ctrl) {
+        if (menu != null || delta == 0) return;
         int d = delta > 0 ? -1 : 1;
-        if (!win.collapsed && mx >= win.x && mx < win.x + win.w && my >= win.y && my < win.y + win.h) {
-            if (mx < win.x + LIST + 3) listScroll = Math.max(0, Math.min(maxListScroll, listScroll + d));
+        int bw = Math.round(win.w * win.scale), bh = Math.round(win.h * win.scale);
+        if (mx >= win.x && mx < win.x + bw && my >= win.y && my < win.y + bh) {
+            if (ctrl) scaleBook(-d * 0.05f);
+            else if (!win.hideList && mx < win.x + Math.min(76, win.w / 3) * win.scale) listScroll = Math.max(0, Math.min(maxListScroll, listScroll + d));
             else scroll = Math.max(0, Math.min(maxScroll, scroll + d * 2));
             return;
         }
@@ -540,7 +689,8 @@ public class Dogear {
             int[] b = widgetBoxes.get(i);
             if (mx >= b[0] && mx < b[0] + b[2] && my >= b[1] && my < b[1] + b[3]) {
                 Note n = widgetNotes.get(i);
-                widgetScroll.put(n, Math.max(0, widgetScroll.getOrDefault(n, 0) + d));
+                if (ctrl) scaleNote(n, -d * 0.05f);
+                else widgetScroll.put(n, Math.max(0, widgetScroll.getOrDefault(n, 0) + d));
                 return;
             }
         }

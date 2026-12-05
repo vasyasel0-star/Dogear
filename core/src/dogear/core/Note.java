@@ -8,8 +8,8 @@ public class Note {
     public String title = "";
     public int color;
     public boolean bookmark, draft, numbered, pinned, collapsed;
-    public int x = 8, y = 40, w = 130, h = 90;
-    public float scale = 1f;
+    public int x = 8, y = 40, w = 110, h = 70;
+    public float scale = 0.75f;
     public int alpha = 2;
     public List<Line> lines = new ArrayList<>();
 
@@ -53,8 +53,8 @@ public class Note {
             l.indent = Math.max(0, Math.min(2, l.indent));
             l.priority = Math.max(0, Math.min(3, l.priority));
         }
-        w = Math.max(80, w);
-        h = Math.max(40, h);
+        w = Math.max(60, w);
+        h = Math.max(30, h);
         scale = Math.max(0.5f, Math.min(1.5f, scale));
         alpha = Math.floorMod(alpha, 4);
         color = Math.floorMod(color, Theme.TABS.length);

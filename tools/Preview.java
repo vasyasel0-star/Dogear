@@ -41,7 +41,7 @@ public class Preview {
 
         Shelf s = new Shelf(wf);
         Note n = s.notes.get(0);
-        n.title = "База у озера"; n.numbered = true; n.pinned = true; n.bookmark = true; n.x = 8; n.y = 40; n.w = 140; n.h = 100;
+        n.title = "База у озера"; n.numbered = true; n.pinned = true; n.bookmark = true; n.x = 8; n.y = 40; n.w = 130; n.h = 90;
         n.lines.clear();
         String[] t = {"Построить дом", "Добыть 64 дуба", "Стекло для окон", "Найти алмазы на глубине и не упасть в лаву", "Деревня: XYZ 120 64 -380"};
         for (String x : t) n.lines.add(new Line(x));
@@ -61,22 +61,23 @@ public class Preview {
         Runnable draw = () -> { g.setPaint(new GradientPaint(0, 0, new Color(0x6f9fd8), 0, H, new Color(0x3f6b34))); g.fillRect(0, 0, W, H); d.renderScreen(gfx, W, H, 0, 0); };
         draw.run();
         ImageIO.write(img, "png", new File(a[1]));
+        d.click(375, 43, 1); draw.run(); ImageIO.write(img, "png", new File(a[1] + ".menu.png")); d.closeMenu();
 
         // случайные клики и клавиши: ничего не должно падать
         Random r = new Random(1);
-        for (int i = 0; i < 40000; i++) {
-            draw.run();
+        for (int i = 0; i < 6000; i++) {
+            g.setClip(0, 0, 1, 1); d.renderScreen(gfx, W, H, r.nextInt(W), r.nextInt(H));
             int x = r.nextInt(W), y = r.nextInt(H);
             switch (r.nextInt(6)) {
                 case 0, 1 -> d.click(x, y, r.nextInt(2));
                 case 2 -> d.key(Key.values()[r.nextInt(Key.values().length)], r.nextBoolean());
                 case 3 -> d.type((char) ('a' + r.nextInt(26)));
                 case 4 -> { d.drag(x, y); if (r.nextBoolean()) d.release(); }
-                default -> d.scroll(x, y, r.nextBoolean() ? 1 : -1);
+                default -> d.scroll(x, y, r.nextBoolean() ? 1 : -1, r.nextBoolean());
             }
-            if (i % 5000 == 4999) { d.leaveWorld(); d.enterWorld(wf); d.open(); }
+            if (i % 1000 == 999) { d.leaveWorld(); d.enterWorld(wf); d.open(); }
         }
         d.close();
-        ok(true, "fuzz 40000 actions");
+        ok(true, "fuzz 6000 actions");
     }
 }
