@@ -7,6 +7,8 @@ import java.nio.file.*;
 /** Настройки мода, общие для всех миров. */
 class Settings {
     int cover;
+    int theme;            // 0..Theme.COUNT-1
+    boolean autoLog = true;   // автозапись мест и смертей
     int font = 100;       // процент, 80..120
     int opacity = 100;    // множитель прозрачности виджетов, 30..100
     boolean sounds = true;
@@ -24,6 +26,7 @@ class Settings {
         if (s == null) s = new Settings();
         s.file = file;
         s.cover = Math.floorMod(s.cover, Theme.COVERS.length);
+        s.theme = Math.floorMod(s.theme, Theme.COUNT);
         s.font = Math.max(80, Math.min(120, s.font));
         s.opacity = Math.max(30, Math.min(100, s.opacity));
         s.volume = Math.max(0, Math.min(100, s.volume));

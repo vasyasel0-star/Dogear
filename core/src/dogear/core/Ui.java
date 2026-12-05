@@ -160,7 +160,7 @@ class Ui {
     static void grip(Gfx g, int right, int bottom, int under) {
         for (int i = 0; i < 10; i++) {
             g.fill(right - i - 1, bottom - 10 + i, right, bottom - 9 + i, under);
-            g.fill(right - 10, bottom - 10 + i, right - i - 1, bottom - 9 + i, 0xFFD5BD8A);
+            g.fill(right - 10, bottom - 10 + i, right - i - 1, bottom - 9 + i, Theme.PAPER_EDGE);
         }
     }
 
@@ -187,5 +187,19 @@ class Ui {
         round(g, x + 3, y + 2, 8, 10, 1, Theme.PAPER);
         g.fill(x + 7, y + 2, x + 9, y + 8, Theme.ACCENT);
         g.fill(x + 1, y + 2, x + 2, y + 12, Theme.GOLD);
+    }
+
+    /** Значок «копировать»: два листка. */
+    static void copyIcon(Gfx g, int x, int y, int c) {
+        frame(g, x + 3, y, x + 9, y + 6, c);
+        g.fill(x, y + 3, x + 6, y + 9, Theme.PAPER);
+        frame(g, x, y + 3, x + 6, y + 9, c);
+    }
+
+    private static void frame(Gfx g, int x1, int y1, int x2, int y2, int c) {
+        g.fill(x1, y1, x2, y1 + 1, c);
+        g.fill(x1, y2 - 1, x2, y2, c);
+        g.fill(x1, y1, x1 + 1, y2, c);
+        g.fill(x2 - 1, y1, x2, y2, c);
     }
 }

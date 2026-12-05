@@ -21,4 +21,6 @@ public interface Host {
     String resolveItem(String text);
     /** Короткое сообщение над панелью предметов. */
     void message(String text);
+    /** Новые структуры рядом с игроком: {уникальный ключ, название, «XYZ x y z (мир)»}. Пусто, если узнать нельзя (например, на сервере). */
+    default java.util.List<String[]> discoveries() { return java.util.List.of(); }
 }

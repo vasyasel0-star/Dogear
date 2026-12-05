@@ -39,13 +39,18 @@ public final class Common {
         return dogear;
     }
 
-    public static void join() { dogear().enterWorld(worldFile()); }
+    private static boolean wasDead;
 
-    public static void leave() { dogear().leaveWorld(); }
+    public static void join() { wasDead = false; dogear().enterWorld(worldFile()); }
+
+    public static void leave() { wasDead = false; dogear().leaveWorld(); }
 
     public static void tick() {
         Minecraft mc = Minecraft.getInstance();
         dogear().tick();
+        boolean dead = mc.player != null && mc.player.isDeadOrDying();
+        if (dead && !wasDead) dogear().onDeath();
+        wasDead = dead;
         while (OPEN.consumeClick()) if (mc.screen == null) mc.setScreen(new BookScreen(null));
         while (QUICK.consumeClick()) if (mc.screen == null && mc.player != null) mc.setScreen(new BookScreen(null, true));
         while (CHECK.consumeClick()) if (mc.screen == null) dogear().checkNext(Screen.hasShiftDown());

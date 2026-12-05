@@ -8,6 +8,8 @@ public class Note {
     public String title = "";
     public int color;
     public boolean quick;   // блокнот быстрых заметок
+    public boolean auto;    // журнал мира: места и смерти пишутся сами
+    public List<String> seen = new ArrayList<>();   // уже записанные места журнала
     public boolean bookmark, draft, numbered, pinned, collapsed;
     public int x = 8, y = 40, w = 110, h = 70;
     public float scale = 0.75f;
@@ -45,7 +47,18 @@ public class Note {
         return c;
     }
 
+    /** Весь блокнот текстом: чтобы отправить другу или вставить в чат. */
+    public String toText() {
+        StringBuilder sb = new StringBuilder(title).append('\n');
+        for (Line l : lines) {
+            for (int i = 0; i < l.indent; i++) sb.append("  ");
+            sb.append(l.done ? "[x] " : "[ ] ").append(l.text).append('\n');
+        }
+        return sb.toString();
+    }
+
     void fix() {
+        if (seen == null) seen = new ArrayList<>();
         if (title == null) title = "";
         if (lines == null) lines = new ArrayList<>();
         lines.removeIf(l -> l == null);

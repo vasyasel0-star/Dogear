@@ -91,4 +91,59 @@ final class McHost implements Host {
 
     @Override public String clipboard() { return Minecraft.getInstance().keyboardHandler.getClipboard(); }
     @Override public void clipboard(String s) { Minecraft.getInstance().keyboardHandler.setClipboard(s); }
+
+    // ---------- журнал мира: найденные структуры (только одиночная игра, на сервере данных нет) ----------
+
+    private final java.util.List<String[]> found = new java.util.ArrayList<>();
+
+    private synchronized java.util.List<String[]> drain() {
+        java.util.List<String[]> r = new java.util.ArrayList<>(found);
+        found.clear();
+        return r;
+    }
+
+    private synchronized void add(String[] d) { found.add(d); }
+
+    @Override public java.util.List<String[]> discoveries() {
+        Minecraft mc = Minecraft.getInstance();
+        net.minecraft.server.MinecraftServer server = mc.getSingleplayerServer();
+        if (server == null || mc.player == null || mc.level == null) return drain();
+        BlockPos p = mc.player.blockPosition();
+        net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dim = mc.level.dimension();
+        // структуры читаем в потоке сервера, а результат забираем в следующий раз
+        server.execute(() -> scan(server, dim, p));
+        return drain();
+    }
+
+    private void scan(net.minecraft.server.MinecraftServer server, net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dim, BlockPos p) {
+        try {
+            net.minecraft.server.level.ServerLevel level = server.getLevel(dim);
+            if (level == null) return;
+            net.minecraft.world.level.StructureManager sm = level.structureManager();
+            net.minecraft.core.Registry<net.minecraft.world.level.levelgen.structure.Structure> reg =
+                    level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE);
+            for (net.minecraft.world.level.levelgen.structure.Structure s : sm.getAllStructuresAt(p).keySet()) {
+                net.minecraft.world.level.levelgen.structure.StructureStart start = sm.getStructureAt(p, s);
+                ResourceLocation id = reg.getKey(s);
+                if (id == null || !start.isValid()) continue;
+                BlockPos c = start.getBoundingBox().getCenter();
+                String key = dim.location() + ":" + id + ":" + start.getChunkPos().x + "," + start.getChunkPos().z;
+                String pos = "XYZ " + c.getX() + " " + c.getY() + " " + c.getZ() + " (" + dim.location().getPath() + ")";
+                add(new String[]{key, structName(id.getPath()), pos});
+            }
+        } catch (Exception e) {
+            System.err.println("[Dogear] structure scan failed: " + e);
+        }
+    }
+
+    private static String structName(String path) {
+        for (String pre : new String[]{"village", "ruined_portal", "mineshaft", "shipwreck", "ocean_ruin"}) {
+            if (path.startsWith(pre)) { path = pre; break; }
+        }
+        if (path.startsWith("bastion")) path = "bastion_remnant";
+        String key = "dogear.s." + path;
+        if (I18n.exists(key)) return I18n.get(key);
+        String pretty = path.replace('_', ' ');
+        return Character.toUpperCase(pretty.charAt(0)) + pretty.substring(1);
+    }
 }
