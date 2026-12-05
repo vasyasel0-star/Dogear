@@ -30,7 +30,7 @@ jobs:
             gradle: '8.8'
           - target: fabric-1.21.1
             java: 21
-            gradle: '8.8'
+            gradle: '8.10.2'
           - target: neoforge-26.1
             java: 25
             gradle: '9.4.0'
@@ -63,7 +63,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: ${{ matrix.gradle }}
-      - run: gradle build --stacktrace
+      - run: gradle build
         working-directory: ${{ matrix.target }}
       - uses: actions/upload-artifact@v4
         with:

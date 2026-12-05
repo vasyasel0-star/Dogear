@@ -9,6 +9,11 @@ base { archivesName = 'dogear-fabric-26.1' }
 sourceSets.main.java.srcDirs '../core/src', '../mc-26.1/src'
 sourceSets.main.resources.srcDir '../mc-26.1/resources'
 
+repositories {
+    maven { url = 'https://libraries.minecraft.net' }
+    mavenCentral()
+}
+
 dependencies {
     minecraft 'com.mojang:minecraft:26.1'
     implementation 'net.fabricmc:fabric-loader:0.18.4'
