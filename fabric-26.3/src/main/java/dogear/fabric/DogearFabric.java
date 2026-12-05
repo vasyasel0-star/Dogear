@@ -33,10 +33,10 @@ public class DogearFabric implements ClientModInitializer {
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(Common::join));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(Common::leave));
         ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
-            if (!(screen instanceof PauseScreen) || Screens.getButtons(screen).size() < 2) return;
+            if (!(screen instanceof PauseScreen) || Screens.getWidgets(screen).size() < 2) return;
             Button button = Common.pauseButton(screen);
-            Screens.getButtons(screen).add(button);
-            ScreenEvents.afterRender(screen).register((s, graphics, mx, my, d) -> Common.pauseIcon(graphics, button));
+            Screens.getWidgets(screen).add(button);
+            ScreenEvents.afterExtract(screen).register((s, graphics) -> Common.pauseIcon(graphics, button));
         });
     }
 }

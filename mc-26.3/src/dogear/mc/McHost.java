@@ -88,7 +88,7 @@ final class McHost implements Host {
 
     @Override public void message(String text) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player != null) mc.gui.setOverlayMessage(Component.literal(text), false);
+        if (mc.player != null) mc.gui.hud.setOverlayMessage(Component.literal(text), false);
     }
 
     @Override public String clipboard() { return Minecraft.getInstance().keyboardHandler.getClipboard(); }
@@ -129,7 +129,7 @@ final class McHost implements Host {
                 Identifier id = reg.getKey(s);
                 if (id == null || !start.isValid()) continue;
                 BlockPos c = start.getBoundingBox().getCenter();
-                String key = dim.identifier() + ":" + id + ":" + start.getChunkPos().x + "," + start.getChunkPos().z;
+                String key = dim.identifier() + ":" + id + ":" + start.getChunkPos().x() + "," + start.getChunkPos().z();
                 String pos = "XYZ " + c.getX() + " " + c.getY() + " " + c.getZ() + " (" + dim.identifier().getPath() + ")";
                 add(new String[]{key, structName(id.getPath()), pos});
             }

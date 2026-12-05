@@ -129,7 +129,7 @@ final class McHost implements Host {
                 Identifier id = reg.getKey(s);
                 if (id == null || !start.isValid()) continue;
                 BlockPos c = start.getBoundingBox().getCenter();
-                String key = dim.identifier() + ":" + id + ":" + start.getChunkPos().x + "," + start.getChunkPos().z;
+                String key = dim.identifier() + ":" + id + ":" + start.getChunkPos().x() + "," + start.getChunkPos().z();
                 String pos = "XYZ " + c.getX() + " " + c.getY() + " " + c.getZ() + " (" + dim.identifier().getPath() + ")";
                 add(new String[]{key, structName(id.getPath()), pos});
             }

@@ -9,7 +9,7 @@ jobs:
         include:
           - target: forge-1.16.5
             java: 17
-            gradle: '7.6.4'
+            gradle: '8.8'
           - target: fabric-1.16.5
             java: 17
             gradle: '8.8'

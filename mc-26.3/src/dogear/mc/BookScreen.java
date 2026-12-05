@@ -39,9 +39,9 @@ public class BookScreen extends Screen {
         KeyMapping[] move = {o.keyUp, o.keyDown, o.keyLeft, o.keyRight, o.keyJump, o.keyShift, o.keySprint};
         for (KeyMapping k : move) {
             InputConstants.Key key = Common.platform.boundKey(k);
-            boolean down = !dogear.typing() && key.getType() == InputConstants.Type.KEYSYM
+            boolean down = !dogear.typing() && key.getType() == InputConstants.Type.KEYBOARD
                     && key.getValue() != InputConstants.UNKNOWN.getValue()
-                    && InputConstants.isKeyDown(minecraft.getWindow(), key.getValue());
+                    && InputConstants.isKeyDown(key.getValue());
             k.setDown(down);
         }
     }
@@ -109,7 +109,7 @@ public class BookScreen extends Screen {
     }
 
     @Override public void onClose() {
-        minecraft.setScreen(parent);
+        minecraft.gui.setScreen(parent);
     }
 
     @Override public void removed() {

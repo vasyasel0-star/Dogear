@@ -54,25 +54,25 @@ public final class Common {
         boolean dead = mc.player != null && mc.player.isDeadOrDying();
         if (dead && !wasDead) dogear().onDeath();
         wasDead = dead;
-        while (OPEN.consumeClick()) if (mc.screen == null) mc.setScreen(new BookScreen(null));
-        while (QUICK.consumeClick()) if (mc.screen == null && mc.player != null) mc.setScreen(new BookScreen(null, true));
-        while (CHECK.consumeClick()) if (mc.screen == null) dogear().checkNext(mc.hasShiftDown());
+        while (OPEN.consumeClick()) if (mc.gui.screen() == null) mc.gui.setScreen(new BookScreen(null));
+        while (QUICK.consumeClick()) if (mc.gui.screen() == null && mc.player != null) mc.gui.setScreen(new BookScreen(null, true));
+        while (CHECK.consumeClick()) if (mc.gui.screen() == null) dogear().checkNext(mc.hasShiftDown());
         while (HIDE.consumeClick()) dogear().widgetsHidden = !dogear().widgetsHidden;
         while (MARK.consumeClick()) {
             if (dogear().markPosition() && mc.player != null) {
-                mc.gui.setOverlayMessage(Component.translatable("dogear.marked"), false);
+                mc.gui.hud.setOverlayMessage(Component.translatable("dogear.marked"), false);
             }
         }
     }
 
     public static void hud(GuiGraphicsExtractor graphics) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.options.hideGui || mc.getDebugOverlay().showDebugScreen() || mc.screen instanceof BookScreen) return;
+        if (mc.gui.hud.isHidden() || mc.getDebugOverlay().showDebugScreen() || mc.gui.screen() instanceof BookScreen) return;
         dogear().renderHud(new McGfx(graphics), graphics.guiWidth(), graphics.guiHeight());
     }
 
     public static Button pauseButton(Screen pause) {
-        return Button.builder(Component.empty(), b -> Minecraft.getInstance().setScreen(new BookScreen(pause)))
+        return Button.builder(Component.empty(), b -> Minecraft.getInstance().gui.setScreen(new BookScreen(pause)))
                 .bounds(pause.width - 28, 8, 20, 20)
                 .tooltip(Tooltip.create(Component.literal("Dogear")))
                 .build();

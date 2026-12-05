@@ -15,9 +15,9 @@ repositories {
 }
 
 dependencies {
-    minecraft 'com.mojang:minecraft:26.1'
+    minecraft 'com.mojang:minecraft:26.1.2'
     implementation 'net.fabricmc:fabric-loader:0.18.4'
-    implementation 'net.fabricmc.fabric-api:fabric-api:0.143.10+26.1'
+    implementation 'net.fabricmc.fabric-api:fabric-api:0.145.4+26.1.2'
 }
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
