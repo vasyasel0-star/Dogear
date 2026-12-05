@@ -9,5 +9,5 @@
   "license": "All Rights Reserved",
   "environment": "client",
   "entrypoints": { "client": ["dogear.fabric.DogearFabric"] },
-  "depends": { "fabricloader": ">=0.14", "minecraft": "1.16.5", "fabric-api": "*" }
+  "depends": { "fabricloader": ">=0.14", "minecraft": "1.16.5", "fabric": "*" }
 }
