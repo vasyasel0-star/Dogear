@@ -7,60 +7,65 @@
 Dogear
 
 ## Краткое описание (Summary, до 250 символов)
-A beautiful in-game notebook: checklists, item goals that count your inventory, one-key quick notes, search, widgets on screen. Client-side. By stx-mods.
+Client-side in-game notebook: checklists, live item goals that count your inventory, one-key quick notes, world log, search, 8 themes, and pinnable HUD widgets.
 
 ## Категории и теги
-Основная: **Utility & QoL** (или Miscellaneous). Дополнительно: Cosmetic, Server Utility не нужен. Теги: notes, notebook, todo, checklist, hud, client-side, quality of life.
+Основная: **Utility & QoL** (или Miscellaneous). Теги: `notes`, `notebook`, `todo`, `checklist`, `hud`, `client-side`, `quality of life`.
 
 ## Версии
-Minecraft 1.20.1 · Forge 47+ (jar `dogear-forge-1.20.1`) · Fabric (jar `dogear-fabric-1.20.1`, нужен Fabric API). Только клиент: на сервер ставить не нужно. Языки: English, Русский.
+Minecraft `1.16.5`, `1.19.2`, `1.20.1`, `1.21.1`, `26.1`, `26.2`, `26.3` · **Forge**, **NeoForge** & **Fabric** (для Fabric нужен Fabric API). Только клиент: на сервер ставить не нужно. Языки: English, Русский.
 
 ## Описание (вставляй в редактор CurseForge, режим Source/HTML)
 
 ```html
-<p align="center"><img src="PUT_ICON_LINK_HERE" width="160" alt="Dogear"></p>
 <h1 align="center">Dogear</h1>
-<p align="center"><b>A beautiful in-game notebook.</b><br>Checklists · item goals · quick notes · search · widgets on screen</p>
-<p align="center"><i>Client-side · Forge &amp; Fabric 1.20.1 · English and Russian · by stx-mods</i></p>
+<p align="center"><b>A clean, client-side in-game notebook.</b><br>Checklists · live item goals · quick notes · world log · search · 8 themes · HUD widgets</p>
+<p align="center"><i>Client-side only · Forge, NeoForge &amp; Fabric (1.16.5 – 26.3) · English &amp; Russian · by stx-mods</i></p>
 
 <h2>What is Dogear?</h2>
-<p>Dogear is a leather-bound notebook that lives in your game. Write down base coordinates, build plans and shopping lists, tick things off, and pin any notebook to the screen as a small widget so it stays with you while you play. No server install, no items, no crafting.</p>
+<p>Dogear is an in-game notebook that lives right in your UI. Write down base coordinates, build plans, and resource checklists, track item goals straight from your inventory, and pin any notebook to the screen as a sleek HUD widget. No server install, no items, no crafting.</p>
 
 <h2>Features</h2>
 <ul>
-<li><b>Item goals.</b> Hold an item, right-click a line and pick "Goal: item in hand", or just type <code>@iron_ingot 64</code>. Dogear counts your inventory, shows <code>37/64</code> with a progress bar and ticks the line when you are done.</li>
-<li><b>Quick note.</b> One key (J), a tiny field, type, press Enter and run on. Everything lands in a "Quick notes" notebook.</li>
-<li><b>Tick without opening the book.</b> One key (V) ticks the next item on a pinned widget, Shift+V takes it back.</li>
-<li><b>Search all notebooks.</b> Click the little magnifier on the cover: it searches titles and lines of every notebook, this world and global ones.</li>
-<li><b>Widgets on screen.</b> Pin a notebook, drag it, resize it with Ctrl + mouse wheel, change its opacity, collapse it.</li>
-<li><b>Checklists done right.</b> Sub-items, numbering, priorities (urgent / important / later), sorting by priority, drafts, bookmarks, coloured tabs, undo for deleted notes and lines.</li>
-<li><b>Coordinates in one key.</b> B saves your position (with the dimension) into a notebook.</li>
-<li><b>Per world, per server or global.</b> Each singleplayer world and each server has its own notebooks; global ones follow you everywhere.</li>
-<li><b>Settings.</b> Cover colour, font size, widget opacity, sounds and volume, page animation. Open them from the book header or from the Mods screen.</li>
-<li><b>Polish.</b> Page-turn sound and animation, first-launch tips so you find the right mouse button and Ctrl + wheel at once, everything translated to English and Russian.</li>
+<li><b>Live Item Goals.</b> Hold an item, right-click a line and pick "Goal: item in hand", or type <code>@iron_ingot 64</code>. Dogear counts your inventory and off-hand in real time, shows <code>37/64</code> with a progress bar, and auto-ticks the line when complete.</li>
+<li><b>Quick Note (J).</b> Press one key, type a note, press Enter, and keep playing. Everything lands in your "Quick notes" notebook.</li>
+<li><b>Tick Without Opening (V / Shift+V).</b> Press V to tick the next item on your pinned widget, or Shift+V to undo.</li>
+<li><b>World Log.</b> Automatically logs discovered structures (villages, strongholds, temples, etc. in singleplayer) and death coordinates. Toggleable in settings.</li>
+<li><b>Pinnable HUD Widgets.</b> Pin any notebook on screen, drag it anywhere, resize with Ctrl + mouse wheel, adjust opacity, or hide with H.</li>
+<li><b>Search All Notebooks (Ctrl+F).</b> Click the magnifier on the cover to search titles and lines across world and global notebooks.</li>
+<li><b>8 Built-in Themes.</b> Leather, Notes, Graphite, Blueprint, Parchment, Terminal, Pastel, and Obsidian, plus custom cover colors, font size, sounds, and page-turn animation.</li>
+<li><b>Smart Checklists.</b> Sub-items (Tab / Shift+Tab), priorities (urgent / important / later), sorting, drafts, bookmarks, clipboard copy, and undo for deleted lines/notes.</li>
+<li><b>Coordinates in One Key (B).</b> Saves your current XYZ and dimension straight into a notebook.</li>
+<li><b>Per-World, Per-Server &amp; Global.</b> Each singleplayer world and server keeps its own notebooks, while global ones follow you everywhere.</li>
 </ul>
 
 <h2>Controls (all rebindable)</h2>
 <table>
-<tr><td><b>N</b></td><td>Open the notebook (or the book icon in the pause menu)</td></tr>
+<tr><td><b>N</b></td><td>Open the notebook (or click the book icon in the Pause menu)</td></tr>
 <tr><td><b>J</b></td><td>Quick note</td></tr>
 <tr><td><b>V</b> / <b>Shift+V</b></td><td>Tick the next item on a widget / untick the last one</td></tr>
 <tr><td><b>B</b></td><td>Save your coordinates</td></tr>
-<tr><td><b>H</b></td><td>Show or hide widgets</td></tr>
-<tr><td>Right-click</td><td>Menu on a line, a notebook or a widget</td></tr>
-<tr><td>Ctrl + wheel</td><td>Resize the book or a widget</td></tr>
+<tr><td><b>H</b></td><td>Show or hide HUD widgets</td></tr>
+<tr><td><b>Ctrl+F</b></td><td>Search all notebooks</td></tr>
+<tr><td>Right-click</td><td>Context menu on a line, notebook, or widget</td></tr>
+<tr><td>Ctrl + wheel</td><td>Resize the book or a HUD widget</td></tr>
 </table>
 
+<h2>Dependencies</h2>
+<ul>
+<li><b>Forge / NeoForge:</b> None.</li>
+<li><b>Fabric:</b> Requires <b>Fabric API</b> for your Minecraft version.</li>
+</ul>
+
 <h2>Where are my notes?</h2>
-<p>Plain JSON files, easy to back up: <code>saves/&lt;world&gt;/dogear/notes.json</code> for singleplayer, <code>config/dogear/servers/&lt;address&gt;.json</code> for servers, <code>config/dogear/global.json</code> for global notebooks. Settings are in <code>config/dogear/settings.json</code>. Dogear keeps a <code>.bak</code> copy and never overwrites a broken file.</p>
+<p>Plain JSON files with automatic <code>.bak</code> backups: <code>saves/&lt;world&gt;/dogear/notes.json</code> for singleplayer, <code>config/dogear/servers/&lt;address&gt;.json</code> for servers, <code>config/dogear/global.json</code> for global notebooks, and <code>config/dogear/settings.json</code> for settings.</p>
 
 <h2>FAQ</h2>
-<p><b>Do I need it on the server?</b> No, Dogear is client-side only.<br>
+<p><b>Do I need it on the server?</b> No, Dogear is 100% client-side.<br>
 <b>Does it count items in chests?</b> No, only your inventory and off-hand.<br>
-<b>Can I use it in a modpack?</b> Ask the author first (see the licence on the files page).<br>
-<b>Other versions?</b> A port to newer Minecraft versions is planned.</p>
+<b>Can I use it in a modpack?</b> Yes! Dogear is licensed under the MIT License.</p>
 
-<p>Made by <b>stx-mods</b>. Bug reports and ideas are welcome in the comments.</p>
+<p>Made by <b>stx-mods</b>. Bug reports and ideas are welcome in the comments!</p>
 ```
 
 ## Описание по-русски (для второго блока / комментария)
