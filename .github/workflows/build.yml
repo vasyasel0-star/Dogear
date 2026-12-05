@@ -8,7 +8,7 @@ jobs:
       matrix:
         include:
           - target: forge-1.16.5
-            java: 8
+            java: 17
             gradle: '7.6.4'
           - target: fabric-1.16.5
             java: 17
@@ -30,7 +30,7 @@ jobs:
             gradle: '8.8'
           - target: fabric-1.21.1
             java: 21
-            gradle: '8.10.2'
+            gradle: '8.11.1'
           - target: neoforge-26.1
             java: 25
             gradle: '9.4.0'
@@ -42,7 +42,7 @@ jobs:
             gradle: '9.4.0'
           - target: fabric-26.2
             java: 25
-            gradle: '9.4.0'
+            gradle: '9.6.0'
           - target: neoforge-26.3
             java: 25
             gradle: '9.6.0'

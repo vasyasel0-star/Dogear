@@ -88,7 +88,7 @@ final class McHost implements Host {
 
     @Override public void message(String text) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player != null) mc.player.displayClientMessage(Component.literal(text), true);
+        if (mc.player != null) mc.gui.setOverlayMessage(Component.literal(text), false);
     }
 
     @Override public String clipboard() { return Minecraft.getInstance().keyboardHandler.getClipboard(); }
@@ -144,7 +144,8 @@ final class McHost implements Host {
         }
         if (path.startsWith("bastion")) path = "bastion_remnant";
         String key = "dogear.s." + path;
-        if (I18n.exists(key)) return I18n.get(key);
+        String tr = I18n.get(key);
+        if (!tr.equals(key)) return tr;
         String pretty = path.replace('_', ' ');
         return Character.toUpperCase(pretty.charAt(0)) + pretty.substring(1);
     }

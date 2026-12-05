@@ -14,7 +14,6 @@ import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.storage.LevelResource;
-import org.lwjgl.glfw.GLFW;
 
 /** Общий для всех загрузчиков код. Загрузчик только подписывает эти методы на свои события. */
 public final class Common {
@@ -23,11 +22,11 @@ public final class Common {
     public static final KeyMapping.Category CATEGORY =
             KeyMapping.Category.register(Identifier.fromNamespaceAndPath("dogear", "dogear"));
 
-    public static final KeyMapping OPEN = key("open", GLFW.GLFW_KEY_N);
-    public static final KeyMapping HIDE = key("hide", GLFW.GLFW_KEY_H);
-    public static final KeyMapping MARK = key("mark", GLFW.GLFW_KEY_B);
-    public static final KeyMapping QUICK = key("quick", GLFW.GLFW_KEY_J);
-    public static final KeyMapping CHECK = key("check", GLFW.GLFW_KEY_V);
+    public static final KeyMapping OPEN = key("open", InputConstants.KEY_N);
+    public static final KeyMapping HIDE = key("hide", InputConstants.KEY_H);
+    public static final KeyMapping MARK = key("mark", InputConstants.KEY_B);
+    public static final KeyMapping QUICK = key("quick", InputConstants.KEY_J);
+    public static final KeyMapping CHECK = key("check", InputConstants.KEY_V);
 
     static Platform platform;
     private static Dogear dogear;
@@ -61,7 +60,7 @@ public final class Common {
         while (HIDE.consumeClick()) dogear().widgetsHidden = !dogear().widgetsHidden;
         while (MARK.consumeClick()) {
             if (dogear().markPosition() && mc.player != null) {
-                mc.player.displayClientMessage(Component.translatable("dogear.marked"), true);
+                mc.gui.setOverlayMessage(Component.translatable("dogear.marked"), false);
             }
         }
     }

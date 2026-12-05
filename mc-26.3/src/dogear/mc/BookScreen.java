@@ -11,7 +11,6 @@ import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
 
 public class BookScreen extends Screen {
     private final Screen parent;
@@ -73,8 +72,8 @@ public class BookScreen extends Screen {
     }
 
     @Override public boolean keyPressed(KeyEvent event) {
-        if (event.key() == GLFW.GLFW_KEY_ESCAPE && dogear.closeMenu()) return true;
-        if (event.key() == GLFW.GLFW_KEY_F && event.hasControlDown() && !dogear.isQuick()) {
+        if (event.key() == InputConstants.KEY_ESCAPE && dogear.closeMenu()) return true;
+        if (event.key() == InputConstants.KEY_F && event.hasControlDown() && !dogear.isQuick()) {
             dogear.openSearch();
             return true;
         }
@@ -83,7 +82,7 @@ public class BookScreen extends Screen {
             if (dogear.wantsClose()) onClose();
             return true;
         }
-        if (event.key() == GLFW.GLFW_KEY_ESCAPE || Common.OPEN.matches(event)) {
+        if (event.key() == InputConstants.KEY_ESCAPE || Common.OPEN.matches(event)) {
             onClose();
             return true;
         }
@@ -94,17 +93,17 @@ public class BookScreen extends Screen {
         if (event.isPaste()) return Key.PASTE;
         if (event.isCopy()) return Key.COPY;
         return switch (event.key()) {
-            case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> Key.ENTER;
-            case GLFW.GLFW_KEY_BACKSPACE -> Key.BACKSPACE;
-            case GLFW.GLFW_KEY_DELETE -> Key.DELETE;
-            case GLFW.GLFW_KEY_LEFT -> Key.LEFT;
-            case GLFW.GLFW_KEY_RIGHT -> Key.RIGHT;
-            case GLFW.GLFW_KEY_UP -> Key.UP;
-            case GLFW.GLFW_KEY_DOWN -> Key.DOWN;
-            case GLFW.GLFW_KEY_HOME -> Key.HOME;
-            case GLFW.GLFW_KEY_END -> Key.END;
-            case GLFW.GLFW_KEY_TAB -> Key.TAB;
-            case GLFW.GLFW_KEY_ESCAPE -> Key.ESCAPE;
+            case InputConstants.KEY_RETURN, InputConstants.KEY_NUMPADENTER -> Key.ENTER;
+            case InputConstants.KEY_BACKSPACE -> Key.BACKSPACE;
+            case InputConstants.KEY_DELETE -> Key.DELETE;
+            case InputConstants.KEY_LEFT -> Key.LEFT;
+            case InputConstants.KEY_RIGHT -> Key.RIGHT;
+            case InputConstants.KEY_UP -> Key.UP;
+            case InputConstants.KEY_DOWN -> Key.DOWN;
+            case InputConstants.KEY_HOME -> Key.HOME;
+            case InputConstants.KEY_END -> Key.END;
+            case InputConstants.KEY_TAB -> Key.TAB;
+            case InputConstants.KEY_ESCAPE -> Key.ESCAPE;
             default -> Key.OTHER;
         };
     }

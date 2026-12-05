@@ -13,7 +13,10 @@ apply plugin: 'net.minecraftforge.gradle'
 group = 'dogear'
 version = '1.4.0'
 archivesBaseName = 'dogear-forge-1.16.5'
-java.toolchain.languageVersion = JavaLanguageVersion.of(8)
+java {
+    sourceCompatibility = JavaVersion.VERSION_1_8
+    targetCompatibility = JavaVersion.VERSION_1_8
+}
 
 sourceSets.main.java.srcDirs '../core-java8/src', '../mc-1.16.5/src'
 sourceSets.main.resources.srcDir '../mc-1.16.5/resources'
@@ -27,5 +30,8 @@ dependencies {
     minecraft 'net.minecraftforge:forge:1.16.5-36.2.42'
 }
 
-tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 8
+}
 jar.finalizedBy('reobfJar')
