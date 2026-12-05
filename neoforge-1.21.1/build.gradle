@@ -1,0 +1,28 @@
+plugins {
+    id 'java'
+    id 'net.neoforged.moddev' version '2.0.72'
+}
+
+group = 'dogear'
+version = '1.4.0'
+base { archivesName = 'dogear-neoforge-1.21.1' }
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+sourceSets.main.java.srcDirs '../core/src', '../mc-1.21.1/src'
+sourceSets.main.resources.srcDir '../mc-1.21.1/resources'
+
+neoForge {
+    version = '21.1.84'
+    runs {
+        client {
+            client()
+        }
+    }
+    mods {
+        dogear {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }

@@ -1,0 +1,25 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="dogear"
+version="1.4.0"
+authors="stx-mods"
+logoFile="logo.png"
+displayName="Dogear"
+description='''Notebook with checklists, item goals, quick notes, search, bookmarks, drafts and on-screen widgets.'''
+
+[[dependencies.dogear]]
+modId="neoforge"
+type="required"
+versionRange="[26.2,)"
+ordering="NONE"
+side="CLIENT"
+
+[[dependencies.dogear]]
+modId="minecraft"
+type="required"
+versionRange="[26.2,26.3)"
+ordering="NONE"
+side="CLIENT"

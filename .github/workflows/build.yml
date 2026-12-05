@@ -6,17 +6,60 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [forge-1.20.1, fabric-1.20.1]
+        include:
+          - target: forge-1.16.5
+            java: 8
+            gradle: '7.6.4'
+          - target: fabric-1.16.5
+            java: 17
+            gradle: '8.8'
+          - target: forge-1.19.2
+            java: 17
+            gradle: '8.8'
+          - target: fabric-1.19.2
+            java: 17
+            gradle: '8.8'
+          - target: forge-1.20.1
+            java: 17
+            gradle: '8.8'
+          - target: fabric-1.20.1
+            java: 17
+            gradle: '8.8'
+          - target: neoforge-1.21.1
+            java: 21
+            gradle: '8.8'
+          - target: fabric-1.21.1
+            java: 21
+            gradle: '8.8'
+          - target: neoforge-26.1
+            java: 25
+            gradle: '9.4.0'
+          - target: fabric-26.1
+            java: 25
+            gradle: '9.4.0'
+          - target: neoforge-26.2
+            java: 25
+            gradle: '9.4.0'
+          - target: fabric-26.2
+            java: 25
+            gradle: '9.4.0'
+          - target: neoforge-26.3
+            java: 25
+            gradle: '9.6.0'
+          - target: fabric-26.3
+            java: 25
+            gradle: '9.6.0'
     steps:
       - uses: actions/checkout@v4
       - name: remove old files
+        if: matrix.target == 'forge-1.20.1'
         run: |
           cd forge-1.20.1/src/main
           rm -rf java/dogear/forge/BookScreen.java java/dogear/forge/ForgeGfx.java java/dogear/forge/ForgeHost.java resources/assets resources/pack.mcmeta
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 17 }
+        with: { distribution: temurin, java-version: ${{ matrix.java }} }
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: '8.8' }
+        with: { gradle-version: ${{ matrix.gradle }} }
       - run: gradle build --stacktrace
         working-directory: ${{ matrix.target }}
       - uses: actions/upload-artifact@v4

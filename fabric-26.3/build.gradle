@@ -1,0 +1,19 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version '1.17-SNAPSHOT'
+}
+
+version = '1.4.0'
+group = 'dogear'
+base { archivesName = 'dogear-fabric-26.3' }
+
+sourceSets.main.java.srcDirs '../core/src', '../mc-26.3/src'
+sourceSets.main.resources.srcDir '../mc-26.3/resources'
+
+dependencies {
+    minecraft 'com.mojang:minecraft:26.3'
+    implementation 'net.fabricmc:fabric-loader:0.18.4'
+    implementation 'net.fabricmc.fabric-api:fabric-api:0.160.4+26.3'
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
