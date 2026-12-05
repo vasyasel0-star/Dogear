@@ -57,9 +57,12 @@ jobs:
           cd forge-1.20.1/src/main
           rm -rf java/dogear/forge/BookScreen.java java/dogear/forge/ForgeGfx.java java/dogear/forge/ForgeHost.java resources/assets resources/pack.mcmeta
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: ${{ matrix.java }} }
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: ${{ matrix.gradle }} }
+        with:
+          gradle-version: ${{ matrix.gradle }}
       - run: gradle build --stacktrace
         working-directory: ${{ matrix.target }}
       - uses: actions/upload-artifact@v4
