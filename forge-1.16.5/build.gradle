@@ -8,7 +8,7 @@ version = '1.4.0'
 base { archivesName = 'dogear-forge-1.16.5' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(8)
 
-sourceSets.main.java.srcDirs '../core-java8/src', '../mc-1.16.5/src'
+sourceSets.main.java.srcDirs '../core-java8/src'
 sourceSets.main.resources.srcDir '../mc-1.16.5/resources'
 
 minecraft {

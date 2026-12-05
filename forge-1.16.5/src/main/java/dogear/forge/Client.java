@@ -1,13 +1,13 @@
 package dogear.forge;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import dogear.mc.BookScreen;
 import dogear.mc.Common;
 import dogear.mc.Platform;
 import java.nio.file.Path;
-import net.minecraft.client.KeyMapping;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screen.IngameMenuScreen;
+import net.minecraft.client.gui.widget.button.Button;
+import net.minecraft.client.settings.KeyBinding;
+import net.minecraft.client.util.InputMappings;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.GuiScreenEvent;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
@@ -28,7 +28,7 @@ final class Client {
     static void init(IEventBus modBus) {
         Common.init(new Platform() {
             @Override public Path configDir() { return FMLPaths.CONFIGDIR.get(); }
-            @Override public InputConstants.Key boundKey(KeyMapping key) { return key.getKey(); }
+            @Override public InputMappings.Input boundKey(KeyBinding key) { return key.getKey(); }
         });
         ModLoadingContext.get().registerExtensionPoint(ExtensionPoint.CONFIGGUIFACTORY,
                 () -> (mc, parent) -> new BookScreen(parent, 2));
@@ -48,7 +48,7 @@ final class Client {
         MinecraftForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggedInEvent e) -> Common.join());
         MinecraftForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggedOutEvent e) -> Common.leave());
         MinecraftForge.EVENT_BUS.addListener((GuiScreenEvent.InitGuiEvent.Post e) -> {
-            if (!(e.getGui() instanceof PauseScreen) || e.getWidgetList().size() < 2) return;
+            if (!(e.getGui() instanceof IngameMenuScreen) || e.getWidgetList().size() < 2) return;
             pauseButton = Common.pauseButton(e.getGui());
             e.addWidget(pauseButton);
         });

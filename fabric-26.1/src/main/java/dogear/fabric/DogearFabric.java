@@ -36,7 +36,7 @@ public class DogearFabric implements ClientModInitializer {
             if (!(screen instanceof PauseScreen) || Screens.getWidgets(screen).size() < 2) return;
             Button button = Common.pauseButton(screen);
             Screens.getWidgets(screen).add(button);
-            ScreenEvents.afterRender(screen).register((s, graphics, mx, my, d) -> Common.pauseIcon(graphics, button));
+            ScreenEvents.afterExtract(screen).register((s, graphics, mx, my, d) -> Common.pauseIcon(graphics, button));
         });
     }
 }
