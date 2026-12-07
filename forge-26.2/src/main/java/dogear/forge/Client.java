@@ -15,7 +15,6 @@ import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.bus.BusGroup;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.fml.loading.FMLPaths;
 
@@ -25,7 +24,6 @@ final class Client {
     private static Button pauseButton;
 
     static void init(FMLJavaModLoadingContext context) {
-        BusGroup modBus = context.getModBusGroup();
         Common.init(new Platform() {
             @Override public Path configDir() { return FMLPaths.CONFIGDIR.get(); }
             @Override public InputConstants.Key boundKey(KeyMapping key) { return key.getKey(); }
@@ -34,15 +32,15 @@ final class Client {
         context.registerExtensionPoint(ConfigScreenHandler.ConfigScreenFactory.class,
                 () -> new ConfigScreenHandler.ConfigScreenFactory((mc, parent) -> new BookScreen(parent, 2)));
 
-        // события мод-шины (EventBus 7: у каждого события своя шина)
-        RegisterKeyMappingsEvent.getBus(modBus).addListener(e -> {
+        // EventBus 7: у каждого события своя шина (BUS)
+        RegisterKeyMappingsEvent.BUS.addListener(e -> {
             e.register(Common.OPEN);
             e.register(Common.HIDE);
             e.register(Common.MARK);
             e.register(Common.QUICK);
             e.register(Common.CHECK);
         });
-        AddGuiOverlayLayersEvent.getBus(modBus).addListener(e ->
+        AddGuiOverlayLayersEvent.BUS.addListener(e ->
                 e.getLayeredDraw().add(Identifier.fromNamespaceAndPath("dogear", "widgets"),
                         (graphics, delta) -> Common.hud(graphics)));
 
