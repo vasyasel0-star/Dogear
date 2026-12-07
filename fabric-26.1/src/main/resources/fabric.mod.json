@@ -8,6 +8,10 @@
   "description": "Notebook with checklists, item goals, quick notes, search, bookmarks, drafts and on-screen widgets.",
   "license": "All Rights Reserved",
   "environment": "client",
-  "entrypoints": { "client": ["dogear.fabric.DogearFabric"] },
+  "entrypoints": {
+    "client": ["dogear.fabric.DogearFabric"],
+    "modmenu": ["dogear.fabric.DogearModMenu"]
+  },
+  "suggests": { "modmenu": "*" },
   "depends": { "fabricloader": ">=0.18", "minecraft": "~26.1", "fabric-api": "*", "java": ">=25" }
 }
