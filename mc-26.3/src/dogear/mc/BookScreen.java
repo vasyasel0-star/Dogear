@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import dogear.core.Dogear;
 import dogear.core.Key;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -15,6 +16,7 @@ import net.minecraft.network.chat.Component;
 public class BookScreen extends Screen {
     private final Screen parent;
     private final Dogear dogear = Common.dogear();
+    private boolean textInput;
 
     public BookScreen(Screen parent) { this(parent, 0); }
 
@@ -35,6 +37,12 @@ public class BookScreen extends Screen {
 
     /** Пока не печатаешь, можно ходить с открытой книжкой. */
     @Override public void tick() {
+        // 26.3 (SDL3): без этого игра не присылает набранные символы
+        boolean typing = dogear.typing();
+        if (typing != textInput) {
+            textInput = typing;
+            minecraft.onTextInputFocusChange(this, typing);
+        }
         Options o = minecraft.options;
         KeyMapping[] move = {o.keyUp, o.keyDown, o.keyLeft, o.keyRight, o.keyJump, o.keyShift, o.keySprint};
         for (KeyMapping k : move) {
@@ -47,9 +55,17 @@ public class BookScreen extends Screen {
     }
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        dogear.click((int) event.x(), (int) event.y(), event.button());
+        dogear.click((int) event.x(), (int) event.y(), button(event.button()));
         if (dogear.wantsClose()) onClose();
         return true;
+    }
+
+    /** В 26.3 кнопки мыши по SDL3 (левая 1, правая 3). Ядро ждёт старые номера: 0 левая, 1 правая, 2 средняя. */
+    private static int button(int sdl) {
+        if (sdl == InputConstants.MOUSE_BUTTON_LEFT) return 0;
+        if (sdl == InputConstants.MOUSE_BUTTON_RIGHT) return 1;
+        if (sdl == InputConstants.MOUSE_BUTTON_MIDDLE) return 2;
+        return sdl;
     }
 
     @Override public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
@@ -113,6 +129,8 @@ public class BookScreen extends Screen {
     }
 
     @Override public void removed() {
+        if (textInput) Minecraft.getInstance().onTextInputFocusChange(this, false);
+        textInput = false;
         dogear.close();
     }
 }
