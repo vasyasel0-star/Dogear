@@ -27,6 +27,7 @@ jobs:
             loader: forge
             mc: '1.16.5'
             java: 17
+            extra-java: 8
             gradle: '8.8'
           - target: fabric-1.16.5
             loader: fabric
@@ -115,6 +116,12 @@ jobs:
         run: |
           cd forge-1.20.1/src/main
           rm -rf java/dogear/forge/BookScreen.java java/dogear/forge/ForgeGfx.java java/dogear/forge/ForgeHost.java resources/assets resources/pack.mcmeta
+      - name: extra java for old toolchains
+        if: matrix.extra-java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.extra-java }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -122,7 +129,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: ${{ matrix.gradle }}
-      - run: gradle build
+      - run: gradle build -Porg.gradle.java.installations.fromEnv=JAVA_HOME_8_X64
         working-directory: ${{ matrix.target }}
       - uses: actions/upload-artifact@v4
         with:
