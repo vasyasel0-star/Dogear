@@ -19,7 +19,7 @@ public class Dogear {
     private final Settings set;
     private static final int TX = 68;   // где в шапке начинается название
     private static final String[] TOUR = {"tour_rmb", "tour_wheel", "tour_pin", "tour_search", "tour_goals", "tour_keys", "tour_enter", "tour_quick",
-            "tour_coords", "tour_prio", "tour_world", "tour_copy", "tour_auto", "tour_themes"};
+            "tour_coords", "tour_prio", "tour_drag", "tour_world", "tour_copy", "tour_auto", "tour_themes"};
 
     // поиск, быстрая заметка (общее поле ввода), настройки, подсказки, перелистывание
     private boolean searching, quickMode, settingsOpen, settingsOnly;
@@ -42,6 +42,17 @@ public class Dogear {
     private final List<int[]> widgetBoxes = new ArrayList<>();
     private final List<Note> widgetNotes = new ArrayList<>();
     private final java.util.Map<Note, Integer> widgetScroll = new java.util.IdentityHashMap<>();
+
+    // перетаскивание пунктов: зажал пункт и тянешь вверх/вниз (dragMode == 3)
+    private Line dragLine;
+    private Note dragLineNote;
+    private int dragStartY, dropRow = -1, rowsTop, rowsScroll, rowsVisible;
+    private boolean reordering;
+    private long dragScrollAt;
+    private final List<Integer> rowLines = new ArrayList<>();
+
+    // быстрая заметка: куда писать (null = блокнот «Быстрые заметки»)
+    private Note quickTarget;
 
     private Note drag;          // null при dragMode != 0 означает окно книжки
     private int dragMode, grabX, grabY;
@@ -68,6 +79,7 @@ public class Dogear {
         world = new Shelf(file);
         globalTab = false;
         selected = null;
+        if (set.autoLog) autoNote();
     }
 
     public void leaveWorld() {
@@ -120,15 +132,37 @@ public class Dogear {
 
     private long lastPlaces;
 
+    /** Журнал мира всегда первый в списке мира: создаётся при входе, а не в случайный момент. */
     private Note autoNote() {
         if (world == null) return null;
-        for (Note n : world.notes) if (n.auto) return n;
-        Note n = new Note();
-        n.auto = true;
-        n.title = host.tr("auto_title");
-        n.color = 1;
-        world.notes.add(n);
+        Note n = null;
+        for (Note c : world.notes) if (c.auto) { n = c; break; }
+        if (n == null) {
+            n = new Note();
+            n.auto = true;
+            n.title = host.tr("auto_title");
+            world.notes.add(0, n);
+            changed(n);
+        } else if (world.notes.get(0) != n) {
+            world.notes.remove(n);
+            world.notes.add(0, n);
+            changed(n);
+        }
         return n;
+    }
+
+    /** Журнал виден, только пока он включён в настройках; записи при выключении не удаляются. */
+    private boolean shown(Note n) { return !n.auto || set.autoLog; }
+
+    /** Журнал без своего цвета: нейтральная метка, как обычный пункт дневника. */
+    private int tab(Note n) { return n.auto ? Theme.FADED : Theme.TABS[n.color]; }
+
+    private String title(Note n) { return n.auto ? host.tr("auto_title") : n.title; }
+
+    private void toggleAutoLog() {
+        set.autoLog = !set.autoLog;
+        if (set.autoLog) autoNote();
+        else if (selected != null && selected.auto) select(null);
     }
 
     private void autoAdd(String key, String label, String pos) {
@@ -187,6 +221,7 @@ public class Dogear {
     public void openQuick() {
         closeRequested = false;
         quickMode = true;
+        if (quickTarget != null && !quickChoices().contains(quickTarget)) quickTarget = null;
         settingsOnly = false;
         quickText = "";
         fcur = 0;
@@ -237,6 +272,7 @@ public class Dogear {
     }
 
     private void edit(Note n, Line l, int at) {
+        if (n == null || n.auto) return;
         if (editLine != null && editLine != l) commitGoal(editLine);
         editing = true;
         editNote = n;
@@ -313,6 +349,7 @@ public class Dogear {
     }
 
     private void addLine(Note n, int index, String text, int indent) {
+        if (n.auto) return;
         Line l = new Line(text);
         l.indent = indent;
         n.lines.add(index, l);
@@ -406,6 +443,7 @@ public class Dogear {
         if (world != null) order.add(world);
         order.add(global);
         for (Shelf sh : order) for (Note n : sh.notes) {
+            if (!shown(n)) continue;
             if (n.title.toLowerCase(java.util.Locale.ROOT).contains(q)) hits.add(new Object[]{n, null});
             for (Line l : n.lines) {
                 if (hits.size() >= 200) return;
@@ -447,6 +485,7 @@ public class Dogear {
     }
 
     private boolean fieldKey(Key k) {
+        if (quickMode && (k == Key.TAB || k == Key.UP || k == Key.DOWN)) { cycleQuick(k == Key.UP ? -1 : 1); return true; }
         String v = ftext();
         fcur = Math.max(0, Math.min(fcur, v.length()));
         switch (k) {
@@ -472,8 +511,8 @@ public class Dogear {
         String t = quickText.trim();
         if (t.isEmpty()) { closeRequested = true; return; }
         Shelf sh = world != null ? world : global;
-        Note n = null;
-        for (Note c : sh.notes) if (c.quick) { n = c; break; }
+        Note n = quickTarget != null && quickChoices().contains(quickTarget) ? quickTarget : null;
+        if (n == null) for (Note c : sh.notes) if (c.quick) { n = c; break; }
         if (n == null) {
             n = new Note();
             n.quick = true;
@@ -487,6 +526,28 @@ public class Dogear {
         snd("tick");
         quickText = "";
         closeRequested = true;
+    }
+
+    /** Куда можно записать быструю заметку: первым «Быстрые заметки» (null, если его ещё нет), дальше блокноты мира и общие. */
+    private List<Note> quickChoices() {
+        List<Note> l = new ArrayList<>();
+        Shelf sh = world != null ? world : global;
+        Note q = null;
+        for (Note c : sh.notes) if (c.quick) { q = c; break; }
+        l.add(q);
+        List<Shelf> order = new ArrayList<>();
+        if (world != null) order.add(world);
+        order.add(global);
+        for (Shelf s : order) for (Note n : s.notes) if (n != q && !n.auto && !n.quick) l.add(n);
+        if (world != null) for (Note n : global.notes) if (n.quick && n != q) l.add(n);
+        return l;
+    }
+
+    private void cycleQuick(int d) {
+        List<Note> l = quickChoices();
+        int i = Math.max(0, l.indexOf(quickTarget));
+        quickTarget = l.get(Math.floorMod(i + d, l.size()));
+        snd("tick");
     }
 
     // ---------- галочка без открытия книжки ----------
@@ -515,7 +576,7 @@ public class Dogear {
         if (world != null) order.add(world);
         order.add(global);
         for (Shelf sh : order) for (Note n : sh.notes) {
-            if (!n.pinned) continue;
+            if (!n.pinned || n.auto) continue;
             for (Line l : n.lines) {
                 if (l.done || l.text.isEmpty() || l.item != null) continue;
                 l.done = true;
@@ -615,8 +676,11 @@ public class Dogear {
         float ease = 1 - (1 - t) * (1 - t) * (1 - t);
         int px = win.x + Math.round((screenW - win.x) * (1 - ease));
         int w = win.w, h = win.h;
-        if (selected != null && !shelf().notes.contains(selected)) select(null);
-        if (selected == null && !shelf().notes.isEmpty()) selected = ordered().get(0);
+        if (selected != null && (!shelf().notes.contains(selected) || !shown(selected))) select(null);
+        if (selected == null) {
+            for (Note c : ordered()) if (!c.auto) { selected = c; break; }
+            if (selected == null && !ordered().isEmpty()) selected = ordered().get(0);
+        }
 
         g.push(px, win.y, win.scale);
         ui.transform(px, win.y, win.scale);
@@ -630,7 +694,7 @@ public class Dogear {
         Ui.round(g, -6, -5, w + 12, h + 10, 9, Theme.leather());
         Ui.round(g, -5, -4, w + 10, 22, 8, Theme.light());
         Ui.stitches(g, -4, -3, w + 3, h + 4, Theme.STITCH);
-        if (selected != null) Ui.ribbon(g, w - 38, h - 4, 15, Theme.TABS[selected.color]);
+        if (selected != null) Ui.ribbon(g, w - 38, h - 4, 15, tab(selected));
         Ui.round(g, -1, 19, w + 2, h - 17, 6, Theme.PAPER_EDGE);
         if (left > 0) {
             Ui.round(g, 0, 19, left, h - 19, 5, Theme.PAPER);
@@ -665,12 +729,12 @@ public class Dogear {
             boolean titleEdit = editing && editNote == n && editLine == null;
             int max = right - TX, from = 0;
             if (titleEdit) while (from < cursor && g.width(n.title.substring(from, cursor)) > max - 2) from++;
-            g.text(Ui.fit(g, n.title.substring(from), max), TX, 6, Theme.HEAD);
+            g.text(Ui.fit(g, n.auto ? title(n) : n.title.substring(from), max), TX, 6, Theme.HEAD);
             if (titleEdit && blink()) {
                 int cx = TX + g.width(n.title.substring(from, cursor));
                 g.fill(cx, 4, cx + 1, 15, Theme.HEAD);
             }
-            ui.area(TX - 1, 3, max, 13, host.tr("rename"), (a, b, c) -> edit(n, null, n.title.length()));
+            if (!n.auto) ui.area(TX - 1, 3, max, 13, host.tr("rename"), (a, b, c) -> edit(n, null, n.title.length()));
         } else {
             g.text("Dogear", TX, 6, Theme.GOLD);
         }
@@ -834,7 +898,7 @@ public class Dogear {
         y += step;
         switchRow(g, w, y, "set_anim", set.anim, () -> { set.anim = !set.anim; if (set.anim) flipAt = System.currentTimeMillis(); });
         y += step;
-        switchRow(g, w, y, "set_autolog", set.autoLog, () -> set.autoLog = !set.autoLog);
+        switchRow(g, w, y, "set_autolog", set.autoLog, this::toggleAutoLog);
         String tips = host.tr("set_tips"), done = host.tr("done");
         int dw = g.width(done) + 14;
         button(g, 8, h - 17, Math.min(w - dw - 20, g.width(tips) + 10), tips, Theme.BUTTON, null, (a, b, c) -> { set.tourDone = false; set.touch(); tour = 0; settingsOpen = false; });
@@ -843,7 +907,23 @@ public class Dogear {
 
     private void drawQuick(Gfx g) {
         if (!widgetsHidden) drawWidgets(g, null);
-        int w = Math.min(240, screenW - 20), h = 34;
+        int w = Math.min(240, screenW - 20);
+        // раскладка «чипов» блокнотов по строкам
+        List<Note> choices = quickChoices();
+        if (quickTarget != null && !choices.contains(quickTarget)) quickTarget = null;
+        List<int[]> chips = new ArrayList<>();   // {индекс, dx, ряд, ширина}
+        int cx = 0, rowN = 0, maxRows = 4;
+        for (int i = 0; i < choices.size(); i++) {
+            Note c = choices.get(i);
+            String lbl = c == null ? host.tr("quick_title") : title(c);
+            int cw = Math.min(w - 10, Math.min(104, g.width(lbl) + (c == null ? 12 : 20)));
+            if (cx > 0 && cx + cw > w - 10) { cx = 0; rowN++; }
+            if (rowN >= maxRows) break;
+            chips.add(new int[]{i, cx, rowN, cw});
+            cx += cw + 3;
+        }
+        int rows = chips.isEmpty() ? 0 : chips.get(chips.size() - 1)[2] + 1;
+        int h = 34 + 13 + rows * 15;
         int x = (screenW - w) / 2, y = Math.max(4, screenH - 70 - h);
         ui.area(0, 0, screenW, screenH, null, (a, b, c) -> closeRequested = true);
         Ui.round(g, x - 3, y - 2, w + 6, h + 6, 8, 0x50000000);
@@ -852,6 +932,16 @@ public class Dogear {
         ui.area(x, y, w, h, null, (a, b, c) -> { });
         g.text(host.tr("quick_label"), x + 5, y + 4, Theme.FADED);
         field(g, x + 4, y + 19, w - 8, quickText, host.tr("quick_placeholder"));
+        g.text(Ui.fit(g, host.tr("quick_to"), w - 10), x + 5, y + 35, Theme.FADED);
+        for (int[] ch : chips) {
+            Note c = choices.get(ch[0]);
+            boolean on = c == quickTarget;
+            String lbl = Ui.fit(g, c == null ? host.tr("quick_title") : title(c), ch[3] - 8);
+            int bx = x + 5 + ch[1], by = y + 47 + ch[2] * 15;
+            boolean glob = c != null && world != null && owner(c) == global;
+            button(g, bx, by, ch[3], lbl, on ? Theme.ACCENT : glob ? Theme.light() : Theme.BUTTON, null, (a, b, k) -> { quickTarget = c; snd("tick"); });
+            if (c != null && !on) g.fill(bx + 3, by + 3, bx + 5, by + 10, tab(c));
+        }
     }
 
     private void drawTour(Gfx g) {
@@ -875,8 +965,9 @@ public class Dogear {
     }
 
     private List<Note> ordered() {
-        List<Note> l = new ArrayList<>(shelf().notes);
-        l.sort((a, b) -> Boolean.compare(b.bookmark, a.bookmark));
+        List<Note> l = new ArrayList<>();
+        for (Note n : shelf().notes) if (shown(n)) l.add(n);
+        l.sort((a, b) -> a.auto != b.auto ? Boolean.compare(b.auto, a.auto) : Boolean.compare(b.bookmark, a.bookmark));
         return l;
     }
 
@@ -897,8 +988,9 @@ public class Dogear {
             Note n = notes.get(i);
             if (n == selected) Ui.box(g, 2, y, w - 5, 12, Theme.HOVER);
             else if (ui.over(2, y, w - 4, 12)) Ui.box(g, 2, y, w - 5, 12, Theme.SELECT);
-            g.fill(4, y + 2, n.bookmark ? 8 : 6, y + 10, Theme.TABS[n.color]);
-            g.text(Ui.fit(g, (n.draft ? "~ " : "") + n.title, w - 13), 10, y + 2, n.draft ? Theme.FADED : Theme.TEXT);
+            g.fill(4, y + 2, n.bookmark ? 8 : 6, y + 10, tab(n));
+            g.text(Ui.fit(g, (n.draft ? "~ " : "") + title(n), w - 13), 10, y + 2, n.draft ? Theme.FADED : Theme.TEXT);
+            if (n.auto && i + 1 < notes.size()) g.fill(4, y + 12, w - 4, y + 13, Theme.RULE);
             ui.area(2, y, w - 4, 12, null, (mx, my, b) -> { select(n); if (b == 1) noteMenu(n, mx, my); });
             if (ui.over(2, y, w - 4, 12)) {
                 Ui.round(g, w - 15, y, 12, 12, 3, n == selected ? Theme.HOVER : Theme.SELECT);
@@ -934,6 +1026,16 @@ public class Dogear {
             revealLine = null;
         }
         scroll = Math.max(0, Math.min(scroll, maxScroll));
+        rowLines.clear();
+        for (int[] r : rows) rowLines.add(r[0]);
+        rowsTop = listTop; rowsScroll = scroll; rowsVisible = visible;
+        boolean moving = reordering && dragLineNote == n && dragLine != null;
+        int from = moving ? n.lines.indexOf(dragLine) : -1;
+        if (n.auto && n.lines.isEmpty()) {
+            String e = host.tr("auto_empty");
+            int ly = listTop;
+            for (int[] part : Ui.wrap(g, e, right - x - 4)) { g.text(e.substring(part[0], part[1]), x, ly, Theme.FADED); ly += ROW; }
+        }
 
         for (int i = 1; i <= visible; i++) g.fill(x - 2, listTop + i * ROW - 2, right, listTop + i * ROW - 1, Theme.RULE);
         int y = listTop;
@@ -942,16 +1044,25 @@ public class Dogear {
             Line l = n.lines.get(row[0]);
             int ix = x + l.indent * 8;
             int tx = right - 12 - textWidth(g, n, row[0], x, right);
-            boolean hover = menu == null && ui.over(x - 2, y - 1, right - x + 2, ROW);
+            boolean hover = menu == null && !moving && ui.over(x - 2, y - 1, right - x + 2, ROW);
             if (hover || (editing && editLine == l)) g.fill(x - 2, y - 1, right, y + ROW - 2, 0x28C08A30);
+            if (moving && l == dragLine) g.fill(x - 2, y - 1, right, y + ROW - 2, 0x48C08A30);
+            if (moving && r == dropRow && row[0] != from) {
+                int by = row[0] > from ? y + ROW - 3 : y - 2;
+                g.fill(x - 2, by, right, by + 2, Theme.ACCENT);
+            }
             if (l == hitLine && System.currentTimeMillis() < hitUntil) g.fill(x - 2, y - 1, right, y + ROW - 2, 0x70E0B040);
             // левая кнопка — править, правая — меню пункта
             ui.area(x - 2, y - 1, right - x + 2, ROW, null, (mx, my, b) -> {
-                if (b == 1) lineMenu(n, l, mx, my); else edit(n, l, l.text.length());
+                if (b == 1) { lineMenu(n, l, mx, my); return; }
+                edit(n, l, l.text.length());
+                armLine(n, l, my);
             });
             if (l.priority > 0) g.fill(x - 3, y - 1, x - 1, y + ROW - 1, Theme.PRIORITY[l.priority]);
-            if (row[1] == 0) {
-                Ui.check(g, ix + 1, y, l.done, Theme.TABS[n.color]);
+            if (row[1] == 0 && n.auto) {
+                g.fill(ix + 3, y + 3, ix + 6, y + 6, Theme.FADED);
+            } else if (row[1] == 0) {
+                Ui.check(g, ix + 1, y, l.done, tab(n));
                 ui.area(ix, y - 1, 11, ROW, null, (a, b, c) -> { l.done = !l.done; changed(n); });
                 if (n.numbered) g.text(n.number(row[0]), ix + 13, y, Theme.FADED);
             }
@@ -960,7 +1071,7 @@ public class Dogear {
                 int cw = g.width(cnt), span = right - 12 - tx;
                 g.text(cnt, right - 12 - cw, y, l.done ? Theme.TABS[2] : Theme.FADED);
                 int bar = l.have <= 0 ? 0 : Math.min(span, span * l.have / Math.max(1, l.goal));
-                g.fill(tx, y + 9, tx + bar, y + 10, l.done ? Theme.TABS[2] : Theme.TABS[n.color]);
+                g.fill(tx, y + 9, tx + bar, y + 10, l.done ? Theme.TABS[2] : tab(n));
             }
             String part = l.text.substring(row[1], row[2]);
             if (l.text.isEmpty() && !(editing && editLine == l)) g.text(Ui.fit(g, host.tr("placeholder"), right - 12 - tx), tx, y, Theme.FADED);
@@ -979,6 +1090,7 @@ public class Dogear {
                 int local = Math.round((mx - originX) / sc) - textX, at = start;
                 while (at < end && g.width(text.substring(start, at + 1)) <= local + 2) at++;
                 edit(n, l, at);
+                armLine(n, l, my);
             });
             if (row[1] == 0 && hover) {
                 Ui.copyIcon(g, right - 22, y, Theme.FADED);
@@ -986,6 +1098,15 @@ public class Dogear {
                 g.text("...", right - 10, y - 1, Theme.TEXT);
                 ui.area(right - 12, y - 1, 12, ROW, host.tr("line_menu"), (mx, my, c) -> lineMenu(n, l, mx, my));
             }
+        }
+        if (n.auto) {
+            g.text(Ui.fit(g, host.tr("auto_readonly"), right - x - 4), x, h - 14, Theme.FADED);
+            if (maxScroll > 0) {
+                int len = listBottom - listTop, bar = Math.max(6, len * visible / rows.size());
+                int by = listTop + (len - bar) * scroll / maxScroll;
+                g.fill(right + 1, by, right + 3, by + bar, Theme.HOVER);
+            }
+            return;
         }
         int bw = g.width("+ " + host.tr("add_short")) + 10;
         button(g, x, h - 17, bw, "+ " + host.tr("add_short"), Theme.BUTTON, "add_line", (a, b, c) -> addLine(n, n.lines.size(), "", 0));
@@ -1036,6 +1157,14 @@ public class Dogear {
         stopEdit();
         showMenu(x, y, () -> {
             List<Item> l = new ArrayList<>();
+            if (n.auto) {
+                l.add(toggle("pin", n.pinned, () -> togglePin(n)));
+                l.add(item("copy_note", () -> copyNote(n)));
+                l.add(new Item(host.tr("book_bigger") + "  " + Math.round(win.scale * 100) + "%", 0, true, () -> scaleBook(0.1f)));
+                l.add(new Item(host.tr("book_smaller"), 0, true, () -> scaleBook(-0.1f)));
+                l.add(item("auto_off", () -> { settingsOpen = true; settingsOnly = false; searching = false; }));
+                return l;
+            }
             l.add(item("rename", () -> edit(n, null, n.title.length())));
             l.add(toggle("pin", n.pinned, () -> togglePin(n)));
             l.add(toggle("bookmark", n.bookmark, () -> { n.bookmark = !n.bookmark; changed(n); }));
@@ -1055,6 +1184,7 @@ public class Dogear {
         stopEdit();
         showMenu(x, y, () -> {
             List<Item> l = new ArrayList<>();
+            if (n.auto) { l.add(item("copy", () -> copyLine(line))); return l; }
             String[] names = {"prio0", "prio1", "prio2", "prio3"};
             for (int p = 3; p >= 0; p--) {
                 final int v = p;
@@ -1092,7 +1222,54 @@ public class Dogear {
         });
     }
 
+    /** Нажали на пункт: если потянуть мышь, пункт (вместе с подпунктами) поедет за ней. */
+    private void armLine(Note n, Line l, int my) {
+        if (n.auto) return;
+        dragMode = 3; drag = null;
+        dragLine = l; dragLineNote = n;
+        dragStartY = my; dropRow = -1; reordering = false;
+    }
+
+    private void lineDrag(int my) {
+        if (dragLine == null || rowLines.isEmpty()) return;
+        if (!reordering) {
+            if (Math.abs(my - dragStartY) < 4) return;
+            reordering = true;
+            stopEdit();
+        }
+        float ly = (my - win.y) / win.scale;
+        long now = System.currentTimeMillis();
+        if (now - dragScrollAt > 90) {
+            if (ly < rowsTop && scroll > 0) { scroll--; dragScrollAt = now; }
+            else if (ly > rowsTop + rowsVisible * ROW && scroll < maxScroll) { scroll++; dragScrollAt = now; }
+        }
+        int r = rowsScroll + (int) Math.floor((ly - rowsTop) / ROW);
+        dropRow = Math.max(0, Math.min(rowLines.size() - 1, r));
+    }
+
+    private void dropLine() {
+        Note n = dragLineNote;
+        if (n == null || dropRow < 0 || dropRow >= rowLines.size()) return;
+        List<Line> ls = n.lines;
+        int from = ls.indexOf(dragLine), to = rowLines.get(dropRow);
+        if (from < 0 || to < 0 || to >= ls.size()) return;
+        int end = from + 1;
+        while (end < ls.size() && ls.get(end).indent > dragLine.indent) end++;
+        if (to >= from && to < end) return;
+        Line target = ls.get(to);
+        List<Line> block = new ArrayList<>(ls.subList(from, end));
+        ls.subList(from, end).clear();
+        int t = ls.indexOf(target);
+        if (to > from) { t++; while (t < ls.size() && ls.get(t).indent > target.indent) t++; }
+        int max = t == 0 ? 0 : ls.get(t - 1).indent + 1, shift = Math.max(0, block.get(0).indent - max);
+        for (Line b : block) b.indent = Math.max(0, b.indent - shift);
+        ls.addAll(t, block);
+        changed(n);
+        snd("tick");
+    }
+
     private void move(Note n, Line l, int d) {
+        if (n.auto) return;
         int i = n.lines.indexOf(l), j = i + d;
         if (i < 0 || j < 0 || j >= n.lines.size()) return;
         java.util.Collections.swap(n.lines, i, j);
@@ -1140,7 +1317,7 @@ public class Dogear {
     // ---------- виджеты ----------
 
     private void drawWidgets(Gfx g, Ui u) {
-        for (Shelf s : shelves()) for (Note n : s.notes) if (n.pinned) drawWidget(g, n, u);
+        for (Shelf s : shelves()) for (Note n : s.notes) if (n.pinned && shown(n)) drawWidget(g, n, u);
     }
 
     private void drawWidget(Gfx g, Note n, Ui u) {
@@ -1153,9 +1330,9 @@ public class Dogear {
         Ui.round(g, 1, 2, w, h, 7, 0x30000000);
         Ui.round(g, -2, -2, w + 4, h + 4, 8, alpha | (Theme.leather() & 0xFFFFFF));
         if (!n.collapsed) Ui.round(g, 0, 13, w, h - 13, 5, alpha | (Theme.PAPER & 0xFFFFFF));
-        Ui.ribbon(g, w - (u != null ? 44 : 38), h - 2, 6, Theme.TABS[n.color]);
-        Ui.round(g, 2, 3, 4, 7, 2, Theme.TABS[n.color]);
-        g.text(Ui.fit(g, n.title, w - (u != null ? 40 : 36)), 9, 3, Theme.HEAD);
+        Ui.ribbon(g, w - (u != null ? 44 : 38), h - 2, 6, tab(n));
+        Ui.round(g, 2, 3, 4, 7, 2, tab(n));
+        g.text(Ui.fit(g, title(n), w - (u != null ? 40 : 36)), 9, 3, Theme.HEAD);
         if (u == null) {
             String c = n.doneCount() + "/" + n.lines.size();
             g.text(c, w - g.width(c) - 3, 3, Theme.GOLD);
@@ -1214,6 +1391,7 @@ public class Dogear {
 
     public void drag(int mx, int my) {
         if (dragMode == 0) return;
+        if (dragMode == 3) { lineDrag(my); return; }
         if (drag == null) {
             if (dragMode == 1) { win.x = mx - grabX; win.y = my - grabY; }
             else { win.w = Math.round((mx + grabX) / win.scale); win.h = Math.round((my + grabY) / win.scale); }
@@ -1232,6 +1410,8 @@ public class Dogear {
     }
 
     public void release() {
+        if (dragMode == 3 && reordering) dropLine();
+        if (dragMode == 3) { dragLine = null; dragLineNote = null; reordering = false; dropRow = -1; }
         if (dragMode != 0) { dragMode = 0; drag = null; save(); }
     }
 

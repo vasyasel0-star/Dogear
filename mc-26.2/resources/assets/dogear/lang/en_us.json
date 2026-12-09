@@ -140,5 +140,11 @@
   "key.dogear.hide": "Toggle widgets",
   "key.dogear.mark": "Save position",
   "key.dogear.quick": "Quick note",
-  "key.dogear.check": "Check next item (Shift: uncheck)"
+  "key.dogear.check": "Check next item (Shift: uncheck)",
+  "dogear.quick_to": "Write to (click or Tab):",
+  "dogear.auto_empty": "Places you discover and deaths will appear here by themselves.",
+  "dogear.auto_readonly": "Auto · off in settings",
+  "dogear.auto_off": "Turn off in settings",
+  "dogear.tip_drag": "Hold a line and drag it up or down to reorder",
+  "dogear.tour_drag": "Hold a line and drag it up or down to reorder."
 }
