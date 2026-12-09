@@ -2,7 +2,7 @@ plugins {
     id 'fabric-loom' version '1.7-SNAPSHOT'
 }
 
-version = '1.4.0'
+version = '1.5.0'
 group = 'dogear'
 base { archivesName = 'dogear-fabric-1.20.1' }
 

@@ -1,5 +1,21 @@
 name: build
-on: [push, workflow_dispatch]
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Выложить на CurseForge'
+        type: boolean
+        default: false
+      release_type:
+        description: 'Тип файла'
+        type: choice
+        options: [release, beta, alpha]
+        default: release
+      changelog:
+        description: 'Что нового (changelog)'
+        type: string
+        default: ''
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -8,54 +24,88 @@ jobs:
       matrix:
         include:
           - target: forge-1.16.5
+            loader: forge
+            mc: '1.16.5'
             java: 17
             gradle: '8.8'
           - target: fabric-1.16.5
+            loader: fabric
+            mc: '1.16.5'
             java: 17
             gradle: '8.8'
           - target: forge-1.19.2
+            loader: forge
+            mc: '1.19.2'
             java: 17
             gradle: '8.8'
           - target: fabric-1.19.2
+            loader: fabric
+            mc: '1.19.2'
             java: 17
             gradle: '8.8'
           - target: forge-1.20.1
+            loader: forge
+            mc: '1.20.1'
             java: 17
             gradle: '8.8'
           - target: fabric-1.20.1
+            loader: fabric
+            mc: '1.20.1'
             java: 17
             gradle: '8.8'
           - target: neoforge-1.21.1
+            loader: neoforge
+            mc: '1.21.1'
             java: 21
             gradle: '8.8'
           - target: fabric-1.21.1
+            loader: fabric
+            mc: '1.21.1'
             java: 21
             gradle: '8.11.1'
           - target: neoforge-26.1
+            loader: neoforge
+            mc: '26.1'
             java: 25
             gradle: '9.4.0'
           - target: fabric-26.1
+            loader: fabric
+            mc: '26.1'
             java: 25
             gradle: '9.4.0'
           - target: neoforge-26.2
+            loader: neoforge
+            mc: '26.2'
             java: 25
             gradle: '9.4.0'
           - target: fabric-26.2
+            loader: fabric
+            mc: '26.2'
             java: 25
             gradle: '9.6.0'
           - target: neoforge-26.3
+            loader: neoforge
+            mc: '26.3'
             java: 25
             gradle: '9.6.0'
           - target: fabric-26.3
+            loader: fabric
+            mc: '26.3'
             java: 25
             gradle: '9.6.0'
           - target: forge-26.1
+            loader: forge
+            mc: '26.1'
             java: 25
             gradle: '9.6.0'
           - target: forge-26.2
+            loader: forge
+            mc: '26.2'
             java: 25
             gradle: '9.6.0'
           - target: forge-26.3
+            loader: forge
+            mc: '26.3'
             java: 25
             gradle: '9.6.0'
     steps:
@@ -78,3 +128,19 @@ jobs:
         with:
           name: dogear-${{ matrix.target }}
           path: ${{ matrix.target }}/build/libs/*.jar
+      - name: publish to CurseForge
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        uses: Kir-Antipov/mc-publish@v3.3
+        with:
+          curseforge-id: 1854470
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+          files: ${{ matrix.target }}/build/libs/!(*-@(dev|sources|javadoc)).jar
+          name: Dogear 1.5.0 (${{ matrix.loader }} ${{ matrix.mc }})
+          version: 1.5.0+${{ matrix.target }}
+          version-type: ${{ inputs.release_type }}
+          changelog: ${{ inputs.changelog }}
+          loaders: ${{ matrix.loader }}
+          game-versions: ${{ matrix.mc }}
+          dependencies: |
+            ${{ matrix.loader == 'fabric' && 'fabric-api(required)' || '' }}
+          retry-attempts: 2

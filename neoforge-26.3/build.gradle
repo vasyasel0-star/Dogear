@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'dogear'
-version = '1.4.0'
+version = '1.5.0'
 base { archivesName = 'dogear-neoforge-26.3' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
