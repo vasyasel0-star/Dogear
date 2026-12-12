@@ -8,4 +8,8 @@ import net.minecraft.client.KeyMapping;
 public interface Platform {
     Path configDir();
     InputConstants.Key boundKey(KeyMapping key);
+    /** Канал общих заметок доступен (сервер с модом принял соединение). */
+    boolean sharedAvailable();
+    /** Отправить сообщение канала общих заметок на сервер. */
+    void sharedSend(String json);
 }

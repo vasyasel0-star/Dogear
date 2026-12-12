@@ -89,6 +89,15 @@ final class McHost implements Host {
         if (mc.player != null) mc.player.displayClientMessage(Component.literal(text), true);
     }
 
+    @Override public String playerName() {
+        Minecraft mc = Minecraft.getInstance();
+        return mc.player == null ? null : mc.player.getGameProfile().getName();
+    }
+
+    @Override public boolean sharedAvailable() { return Common.sharedAvailable(); }
+
+    @Override public void sendShared(String json) { Common.sharedSend(json); }
+
     @Override public String clipboard() { return Minecraft.getInstance().keyboardHandler.getClipboard(); }
     @Override public void clipboard(String s) { Minecraft.getInstance().keyboardHandler.setClipboard(s); }
 

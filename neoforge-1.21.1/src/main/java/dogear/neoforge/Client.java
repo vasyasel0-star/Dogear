@@ -4,7 +4,9 @@ import com.mojang.blaze3d.platform.InputConstants;
 import dogear.mc.BookScreen;
 import dogear.mc.Common;
 import dogear.mc.Platform;
+import dogear.mc.SharedPayload;
 import java.nio.file.Path;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.PauseScreen;
@@ -19,6 +21,7 @@ import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 final class Client {
     private Client() {}
@@ -29,6 +32,11 @@ final class Client {
         Common.init(new Platform() {
             @Override public Path configDir() { return FMLPaths.CONFIGDIR.get(); }
             @Override public InputConstants.Key boundKey(KeyMapping key) { return key.getKey(); }
+            @Override public boolean sharedAvailable() { return Minecraft.getInstance().getConnection() != null; }
+            @Override public void sharedSend(String json) {
+                if (!sharedAvailable()) return;
+                try { PacketDistributor.sendToServer(new SharedPayload(json)); } catch (Exception ignored) { }
+            }
         });
         container.registerExtensionPoint(IConfigScreenFactory.class,
                 (mc, parent) -> new BookScreen(parent, 2));

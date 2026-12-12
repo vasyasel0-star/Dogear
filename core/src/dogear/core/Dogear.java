@@ -11,7 +11,14 @@ public class Dogear {
     private final Host host;
     private final Shelf global;
     private Shelf world;
-    private boolean globalTab;
+    private Shelf shared;
+    private int tab;   // 0 - мир, 1 - общие локальные, 2 - общие с сервера
+    private final Path configDir;
+    private final java.util.Map<String, Integer> sharedRev = new java.util.HashMap<>();
+    private final java.util.Map<String, List<String>> sharedNames = new java.util.HashMap<>();
+    private final java.util.Set<String> sharedDirty = new java.util.HashSet<>();
+    private long lastSharedChange;
+    private final List<String> appliedDetached = new ArrayList<>();
     private Note selected;
     private final Ui ui = new Ui();
 
@@ -22,8 +29,8 @@ public class Dogear {
             "tour_coords", "tour_prio", "tour_drag", "tour_world", "tour_copy", "tour_auto", "tour_themes"};
 
     // поиск, быстрая заметка (общее поле ввода), настройки, подсказки, перелистывание
-    private boolean searching, quickMode, settingsOpen, settingsOnly;
-    private String query = "", quickText = "";
+    private boolean searching, quickMode, settingsOpen, settingsOnly, sharing;
+    private String query = "", quickText = "", shareText = "";
     private int fcur, searchSel, searchScroll, searchVisible = 5, tour = -1;
     private final List<Object[]> hits = new ArrayList<>();   // {Note, Line или null для названия}
     private Line revealLine, hitLine;
@@ -66,6 +73,13 @@ public class Dogear {
 
     public Dogear(Host host, Path configDir) {
         this.host = host;
+        this.configDir = configDir;
+        Path applied = configDir.resolve("shared-applied.txt");
+        try {
+            if (java.nio.file.Files.exists(applied)) {
+                appliedDetached.addAll(java.nio.file.Files.readAllLines(applied, java.nio.charset.StandardCharsets.UTF_8));
+            }
+        } catch (Exception ignored) { }
         this.global = new Shelf(configDir.resolve("global.json"));
         this.win = Window.load(configDir.resolve("book.json"));
         this.set = Settings.load(configDir.resolve("settings.json"));
@@ -77,14 +91,24 @@ public class Dogear {
     public void enterWorld(Path file) {
         leaveWorld();
         world = new Shelf(file);
-        globalTab = false;
+        shared = new Shelf(file.resolveSibling(file.getFileName() + ".shared.json"));
+        tab = 0;
+        sharing = false;
         selected = null;
         if (set.autoLog) autoNote();
+        if (host.sharedAvailable()) host.sendShared(Shared.msg("hello"));
     }
 
     public void leaveWorld() {
         save();
         world = null;
+        shared = null;
+        sharedRev.clear();
+        sharedNames.clear();
+        sharedDirty.clear();
+        lastSharedChange = 0;
+        tab = 0;
+        sharing = false;
         menu = null;
         stopEdit();
         selected = null;
@@ -95,25 +119,92 @@ public class Dogear {
         widgetScroll.clear();
     }
 
-    private Shelf shelf() { return globalTab || world == null ? global : world; }
+    private boolean sharedTabVisible() { return shared != null && host.sharedAvailable(); }
+
+    private Shelf shelf() { return tab == 2 && shared != null ? shared : tab == 1 || world == null ? global : world; }
 
     private List<Shelf> shelves() {
         List<Shelf> s = new ArrayList<>();
         s.add(global);
         if (world != null) s.add(world);
+        if (shared != null) s.add(shared);
         return s;
     }
 
-    private Shelf owner(Note n) { return world != null && world.notes.contains(n) ? world : global; }
+    private Shelf owner(Note n) {
+        if (shared != null && shared.notes.contains(n)) return shared;
+        return world != null && world.notes.contains(n) ? world : global;
+    }
+
+    private int tabOf(Note n) {
+        Shelf o = owner(n);
+        return o == shared && shared != null ? 2 : o == global ? 1 : 0;
+    }
+
+    private static boolean hasText(Note n) {
+        if (n.title != null && !n.title.trim().isEmpty()) return true;
+        for (Line l : n.lines) if (l.text != null && !l.text.trim().isEmpty()) return true;
+        return false;
+    }
+
+    /** Автор строки в общем блокноте: ставится при вводе текста, не меняется другим игроком, пустой текст - без автора. */
+    private void fixAuthors(Note n) {
+        if (n == null || n.group == null) return;
+        String me = host.playerName();
+        boolean any = hasText(n);
+        for (Line l : n.lines) {
+            if (l.text == null || l.text.trim().isEmpty()) l.author = null;
+            else if ((l.author == null || l.author.trim().isEmpty()) && me != null) l.author = me;
+        }
+        if (!any) n.creator = null;
+        else if ((n.creator == null || n.creator.trim().isEmpty()) && me != null) n.creator = me;
+    }
+
+    private String authorPrefix(Gfx g, Note n, Line l) {
+        if (n.group == null || l.author == null || l.author.trim().isEmpty()) return "";
+        if (l.text == null || l.text.trim().isEmpty()) return "";
+        return l.author.trim() + ": ";
+    }
 
     private void changed(Note n) {
+        fixAuthors(n);
         owner(n).touch();
         lastChange = System.currentTimeMillis();
+        if (n != null && n.group != null) {
+            sharedDirty.add(n.group);
+            lastSharedChange = System.currentTimeMillis();
+        }
+    }
+
+    /** Отправить накопленные правки общих блокнотов одним снимком на группу. */
+    private void flushShared() {
+        if (shared == null || sharedDirty.isEmpty()) return;
+        List<String> groups = new ArrayList<>(sharedDirty);
+        sharedDirty.clear();
+        lastSharedChange = 0;
+        if (!host.sharedAvailable()) return;
+        for (String gid : groups) {
+            List<Note> notes = new ArrayList<>();
+            for (Note n : shared.notes) if (gid.equals(n.group)) notes.add(n);
+            String json = Shared.toNotesJson(notes);
+            if (json.length() > Shared.MAX_PAYLOAD) {
+                host.message(host.tr("share_too_big"));
+                continue;
+            }
+            Shared.Msg m = new Shared.Msg();
+            m.type = "push";
+            m.group = gid;
+            m.rev = sharedRev.containsKey(gid) ? sharedRev.get(gid) : 0;
+            m.json = json;
+            host.sendShared(Shared.encode(m));
+        }
     }
 
     public void save() {
+        flushShared();
         global.save();
         if (world != null) world.save();
+        if (shared != null) shared.save();
         win.save();
         set.save();
     }
@@ -122,10 +213,131 @@ public class Dogear {
     public void tick() {
         scanGoals();
         scanPlaces();
+        if (lastSharedChange != 0 && System.currentTimeMillis() - lastSharedChange > 1000) flushShared();
         if (lastChange != 0 && System.currentTimeMillis() - lastChange > 1000) {
             lastChange = 0;
             save();
         }
+    }
+
+    // ---------- общие заметки с сервера ----------
+
+    /** Сообщение канала общих заметок от сервера. Вызывается из сетевого слоя игры. */
+    public void onSharedMessage(String json) {
+        Shared.Msg m = Shared.decode(json);
+        if (m == null || m.type == null || shared == null) return;
+        if ("groups".equals(m.type)) {
+            java.util.Set<String> ids = new java.util.HashSet<>();
+            if (m.groups != null) for (Shared.Rec r : m.groups) { applyRec(r); ids.add(r.id); }
+            // серверный список групп - авторитет: блокнотов удалённых групп у себя не держим
+            boolean lost = false;
+            for (java.util.Iterator<Note> it = shared.notes.iterator(); it.hasNext();) {
+                Note n = it.next();
+                if (n.group != null && !ids.contains(n.group)) { if (n == selected) select(null); it.remove(); lost = true; }
+            }
+            sharedRev.keySet().retainAll(ids);
+            sharedNames.keySet().retainAll(ids);
+            sharedDirty.retainAll(ids);
+            if (lost) shared.touch();
+        } else if ("update".equals(m.type)) {
+            applyRec(m.rec);
+        } else if ("detached".equals(m.type)) {
+            if (m.detached != null) for (Shared.Detached d : m.detached) applyDetached(d);
+        } else if ("info".equals(m.type) && m.code != null) {
+            host.message(host.tr("share_" + m.code) + (m.name != null ? ": " + m.name : ""));
+            snd("tick");
+        }
+        shared.save();
+    }
+
+    private void applyRec(Shared.Rec r) {
+        if (r == null || r.id == null) return;
+        if (editing && editNote != null && r.id.equals(editNote.group)) stopEdit();
+        boolean hadSelected = selected != null && r.id.equals(selected.group);
+        shared.notes.removeIf(n -> r.id.equals(n.group));
+        String peer = peerOf(r);
+        for (Note n : Shared.deepCopy(r.notes)) {
+            n.group = r.id;
+            n.peer = peer;
+            n.fix();
+            shared.notes.add(n);
+        }
+        sharedRev.put(r.id, r.rev);
+        sharedNames.put(r.id, r.names == null ? new ArrayList<String>() : new ArrayList<>(r.names));
+        sharedDirty.remove(r.id);
+        shared.touch();
+        if (hadSelected) select(null);
+    }
+
+    private String peerOf(Shared.Rec r) {
+        if (r == null || r.names == null) return null;
+        String me = host.playerName();
+        for (String name : r.names) if (me == null || !me.equalsIgnoreCase(name)) return name;
+        return r.names.isEmpty() ? null : r.names.get(0);
+    }
+
+    private String peerName(String groupId) {
+        List<String> names = sharedNames.get(groupId);
+        if (names == null || names.isEmpty()) return null;
+        String me = host.playerName();
+        for (String name : names) if (me == null || !me.equalsIgnoreCase(name)) return name;
+        return names.get(0);
+    }
+
+    /** Личная копия после удаления из группы: в полк у мира (или в общие локальные), дальше правит только сам игрок. */
+    private void applyDetached(Shared.Detached d) {
+        if (d == null || d.id == null || appliedDetached.contains(d.id)) return;
+        Shelf target = world != null ? world : global;
+        for (Note n : Shared.deepCopy(d.notes)) {
+            n.group = null;
+            n.peer = null;
+            n.creator = null;
+            for (Line l : n.lines) l.author = null;
+            target.notes.add(n);
+        }
+        appliedDetached.add(d.id);
+        try {
+            java.nio.file.Files.write(configDir.resolve("shared-applied.txt"), appliedDetached, java.nio.charset.StandardCharsets.UTF_8);
+        } catch (Exception ignored) { }
+        target.touch();
+        target.save();
+        host.message(host.tr("share_detached_copy") + (d.by != null ? ": " + d.by : ""));
+        snd("done");
+        Shared.Msg ack = new Shared.Msg();
+        ack.type = "ack";
+        ack.id = d.id;
+        host.sendShared(Shared.encode(ack));
+    }
+
+    public void openShare() {
+        if (!sharedTabVisible()) { host.message(host.tr("share_no_server")); return; }
+        stopEdit();
+        menu = null;
+        settingsOpen = false;
+        searching = false;
+        sharing = true;
+        shareText = "";
+        fcur = 0;
+    }
+
+    private void submitShare() {
+        String name = Shared.validName(shareText);
+        if (name == null) { host.message(host.tr("share_bad_name")); return; }
+        Shared.Msg m = new Shared.Msg();
+        m.type = "share";
+        m.name = name;
+        host.sendShared(Shared.encode(m));
+        sharing = false;
+        host.message(host.tr("share_sent") + ": " + name);
+        snd("tick");
+    }
+
+    private void removeParticipant(String groupId, String name) {
+        Shared.Msg m = new Shared.Msg();
+        m.type = "remove";
+        m.group = groupId;
+        m.name = name;
+        host.sendShared(Shared.encode(m));
     }
 
     // ---------- журнал мира: места и смерти ----------
@@ -199,6 +411,7 @@ public class Dogear {
         closeRequested = false;
         quickMode = false;
         searching = false;
+        sharing = false;
         settingsOpen = false;
         settingsOnly = false;
         if (!set.tourDone && tour < 0) tour = 0;
@@ -211,6 +424,7 @@ public class Dogear {
         closeRequested = false;
         quickMode = false;
         searching = false;
+        sharing = false;
         stopEdit();
         menu = null;
         settingsOpen = true;
@@ -226,6 +440,7 @@ public class Dogear {
         quickText = "";
         fcur = 0;
         searching = false;
+        sharing = false;
         settingsOpen = false;
         stopEdit();
         menu = null;
@@ -239,6 +454,7 @@ public class Dogear {
         menu = null;
         quickMode = false;
         searching = false;
+        sharing = false;
         settingsOpen = false;
         stopEdit();
         drag = null;
@@ -248,15 +464,38 @@ public class Dogear {
 
     public boolean wantsClose() { return closeRequested; }
 
-    public boolean typing() { return editing || searching || quickMode; }
+    public boolean typing() { return editing || searching || quickMode || sharing; }
 
     private Note newNote() {
+        if (tab == 2) {
+            if (sharedNames.size() == 1) return newSharedNote(sharedNames.keySet().iterator().next());
+            host.message(host.tr(sharedNames.isEmpty() ? "share_no_groups" : "share_pick_group"));
+            return null;
+        }
         Note n = new Note();
         Shelf s = shelf();
         n.title = host.tr("new_note") + " " + (s.notes.size() + 1);
         n.color = s.notes.size() % Theme.TABS.length;
         n.lines.add(new Line());
         s.notes.add(n);
+        select(n);
+        edit(n, n.lines.get(0), 0);
+        changed(n);
+        return n;
+    }
+
+    /** Новый блокнот в конкретной общей группе (на сервере появится после отправки снимка). */
+    private Note newSharedNote(String groupId) {
+        int count = 0;
+        for (Note c : shared.notes) if (groupId.equals(c.group)) count++;
+        Note n = new Note();
+        n.title = host.tr("new_note") + " " + (count + 1);
+        n.color = count % Theme.TABS.length;
+        n.group = groupId;
+        n.peer = peerName(groupId);
+        n.lines.add(new Line());
+        shared.notes.add(n);
+        tab = 2;
         select(n);
         edit(n, n.lines.get(0), 0);
         changed(n);
@@ -379,7 +618,7 @@ public class Dogear {
     private void undo() {
         if (trashNote != null) {
             trashShelf.notes.add(trashNote);
-            globalTab = trashShelf == global;
+            tab = tabOf(trashNote);
             select(trashNote);
             changed(trashNote);
         } else if (trashLine != null) {
@@ -399,7 +638,7 @@ public class Dogear {
             for (Note c : shelf().notes) if (c.pinned) { n = c; break; }
         }
         if (n == null && !shelf().notes.isEmpty()) n = shelf().notes.get(0);
-        if (n == null) { n = newNote(); n.lines.clear(); stopEdit(); }
+        if (n == null) { n = newNote(); if (n == null) return false; n.lines.clear(); stopEdit(); }
         n.lines.add(new Line(p));
         changed(n);
         return true;
@@ -441,6 +680,7 @@ public class Dogear {
         if (q.isEmpty()) return;
         List<Shelf> order = new ArrayList<>();
         if (world != null) order.add(world);
+        if (shared != null) order.add(shared);
         order.add(global);
         for (Shelf sh : order) for (Note n : sh.notes) {
             if (!shown(n)) continue;
@@ -457,7 +697,8 @@ public class Dogear {
         Note n = (Note) hits.get(i)[0];
         Line l = (Line) hits.get(i)[1];
         searching = false;
-        globalTab = owner(n) == global;
+        sharing = false;
+        tab = tabOf(n);
         select(n);
         if (l != null) { revealLine = l; hitLine = l; hitUntil = System.currentTimeMillis() + 2000; }
     }
@@ -469,15 +710,17 @@ public class Dogear {
 
     // ---------- общее поле ввода (поиск и быстрая заметка) ----------
 
-    private String ftext() { return quickMode ? quickText : query; }
+    private String ftext() { return quickMode ? quickText : sharing ? shareText : query; }
 
     private void fset(String v) {
-        if (quickMode) quickText = v; else { query = v; runSearch(); }
+        if (quickMode) quickText = v;
+        else if (sharing) shareText = v;
+        else { query = v; runSearch(); }
     }
 
     private void finsert(String add) {
         String v = ftext();
-        int room = (quickMode ? 300 : 60) - v.length();
+        int room = (quickMode ? 300 : sharing ? 24 : 60) - v.length();
         if (room <= 0 || add.isEmpty()) return;
         if (add.length() > room) add = add.substring(0, room);
         fset(v.substring(0, fcur) + add + v.substring(fcur));
@@ -497,8 +740,8 @@ public class Dogear {
             case DELETE -> { if (fcur < v.length()) fset(v.substring(0, fcur) + v.substring(fcur + 1)); }
             case PASTE -> finsert(host.clipboard().replace("\r", "").replace("\n", " ").replace("\t", " ").replace("§", ""));
             case COPY -> host.clipboard(v);
-            case ESCAPE -> { if (quickMode) closeRequested = true; else searching = false; }
-            case ENTER -> { if (quickMode) submitQuick(); else openHit(searchSel); }
+            case ESCAPE -> { if (quickMode) closeRequested = true; else if (sharing) sharing = false; else searching = false; }
+            case ENTER -> { if (quickMode) submitQuick(); else if (sharing) submitShare(); else openHit(searchSel); }
             case UP -> { if (searching && searchSel > 0) { searchSel--; keepHitVisible(); } }
             case DOWN -> { if (searching && searchSel + 1 < hits.size()) { searchSel++; keepHitVisible(); } }
             default -> { }
@@ -537,6 +780,7 @@ public class Dogear {
         l.add(q);
         List<Shelf> order = new ArrayList<>();
         if (world != null) order.add(world);
+        if (shared != null) order.add(shared);
         order.add(global);
         for (Shelf s : order) for (Note n : s.notes) if (n != q && !n.auto && !n.quick) l.add(n);
         if (world != null) for (Note n : global.notes) if (n.quick && n != q) l.add(n);
@@ -574,6 +818,7 @@ public class Dogear {
         }
         List<Shelf> order = new ArrayList<>();
         if (world != null) order.add(world);
+        if (shared != null) order.add(shared);
         order.add(global);
         for (Shelf sh : order) for (Note n : sh.notes) {
             if (!n.pinned || n.auto) continue;
@@ -749,6 +994,7 @@ public class Dogear {
         if (set.anim) drawFlip(g, left, w, h);
         if (settingsOpen) drawSettings(g, w, h);
         else if (searching) drawSearch(g, w, h);
+        else if (sharing) drawShare(g, w, h);
 
         if (trashNote != null || trashLine != null) {
             int bw = g.width(host.tr("undo")) + 10;
@@ -828,7 +1074,8 @@ public class Dogear {
             if (i == searchSel) Ui.box(g, 3, y, w - 10, rowH - 2, Theme.HOVER);
             else if (ui.over(3, y, w - 10, rowH - 2)) Ui.box(g, 3, y, w - 10, rowH - 2, Theme.SELECT);
             g.fill(5, y + 2, 7, y + rowH - 4, Theme.TABS[n.color]);
-            String where = n.title + (world != null && owner(n) == global ? " [" + host.tr("tab_global") + "]" : "");
+            String where = n.title + (world != null && owner(n) == global ? " [" + host.tr("tab_global") + "]"
+                    : shared != null && owner(n) == shared ? " [" + host.tr("tab_shared") + "]" : "");
             g.text(Ui.fit(g, where, w - 22), 10, y + 2, Theme.FADED);
             String what = l == null ? host.tr("search_title_hit") : l.text;
             g.text(Ui.fit(g, what, w - 22), 10, y + 11, Theme.TEXT);
@@ -838,6 +1085,35 @@ public class Dogear {
             int top = 40, len = h - 3 - top, bar = Math.max(6, len * searchVisible / hits.size());
             int by = top + (len - bar) * searchScroll / Math.max(1, hits.size() - searchVisible);
             g.fill(w - 5, by, w - 3, by + bar, Theme.HOVER);
+        }
+    }
+
+    private void drawShare(Gfx g, int w, int h) {
+        Ui.round(g, 0, 19, w, h - 19, 5, Theme.PAPER);
+        ui.area(0, 19, w, h - 19, null, (a, b, c) -> { });
+        field(g, 5, 25, w - 28, shareText, host.tr("share_placeholder"));
+        String add = host.tr("share_add");
+        int aw = g.width(add) + 10;
+        button(g, w - 19 - aw - 4, 22, aw, add, Theme.ACCENT, null, (a, b, c) -> submitShare());
+        button(g, w - 19, 22, 13, "x", Theme.BUTTON, "search_close", (a, b, c) -> sharing = false);
+        int y = 44;
+        String help = host.tr("share_help");
+        int ly = y;
+        for (int[] part : Ui.wrap(g, help, w - 16)) {
+            if (ly + 9 > h - 4) break;
+            g.text(help.substring(part[0], part[1]), 8, ly, Theme.FADED);
+            ly += ROW;
+        }
+        if (!sharedNames.isEmpty()) {
+            ly += 4;
+            g.text(host.tr("share_with"), 8, ly, Theme.FADED);
+            ly += ROW;
+            for (String gid : sharedNames.keySet()) {
+                if (ly + 9 > h - 4) break;
+                String peer = peerName(gid);
+                g.text("- " + (peer == null ? "?" : peer), 8, ly, Theme.TEXT);
+                ly += ROW;
+            }
         }
     }
 
@@ -973,13 +1249,27 @@ public class Dogear {
 
     private void drawList(Gfx g, int w, int top, int bottom) {
         int y = top + 4;
+        final String[] tabKeys = {"tab_world", "tab_global", "tab_shared"};
         if (world != null) {
-            String label = host.tr(globalTab ? "tab_global" : "tab_world");
-            button(g, 3, y, w - 6, Ui.fit(g, label, w - 10), Theme.light(), "switch_tab", (a, b, c) -> { globalTab = !globalTab; listScroll = 0; select(null); });
+            if (tab == 2 && !sharedTabVisible()) tab = 1;
+            String label = host.tr(tabKeys[tab]);
+            button(g, 3, y, w - 6, Ui.fit(g, label, w - 10), Theme.light(), "switch_tab", (a, b, c) -> {
+                int tabs = sharedTabVisible() ? 3 : 2;
+                tab = (tab + 1) % tabs;
+                listScroll = 0;
+                select(null);
+            });
         } else {
-            g.text(Ui.fit(g, host.tr("tab_global"), w - 6), 4, y + 3, Theme.FADED);
+            g.text(Ui.fit(g, host.tr(tabKeys[tab]), w - 6), 4, y + 3, Theme.FADED);
         }
         y += 16;
+        if (tab == 2) {
+            button(g, 3, y, w - 6, Ui.fit(g, "+ " + host.tr("share_add"), w - 10), Theme.BUTTON, "share_add", (a, b, c) -> openShare());
+            y += 16;
+            if (sharedNames.isEmpty() && shared.notes.isEmpty()) {
+                g.text(Ui.fit(g, host.tr("share_no_groups"), w - 10), 5, y + 3, Theme.FADED);
+            }
+        }
         List<Note> notes = ordered();
         int visible = Math.max(1, (bottom - y - 18) / 13);
         maxListScroll = Math.max(0, notes.size() - visible);
@@ -989,7 +1279,7 @@ public class Dogear {
             if (n == selected) Ui.box(g, 2, y, w - 5, 12, Theme.HOVER);
             else if (ui.over(2, y, w - 4, 12)) Ui.box(g, 2, y, w - 5, 12, Theme.SELECT);
             g.fill(4, y + 2, n.bookmark ? 8 : 6, y + 10, tab(n));
-            g.text(Ui.fit(g, (n.draft ? "~ " : "") + title(n), w - 13), 10, y + 2, n.draft ? Theme.FADED : Theme.TEXT);
+            g.text(Ui.fit(g, (n.creator != null && hasText(n) ? n.creator + ": " : "") + (n.draft ? "~ " : "") + title(n) + (n.group != null && n.peer != null ? " [" + n.peer + "]" : ""), w - 13), 10, y + 2, n.draft ? Theme.FADED : Theme.TEXT);
             if (n.auto && i + 1 < notes.size()) g.fill(4, y + 12, w - 4, y + 13, Theme.RULE);
             ui.area(2, y, w - 4, 12, null, (mx, my, b) -> { select(n); if (b == 1) noteMenu(n, mx, my); });
             if (ui.over(2, y, w - 4, 12)) {
@@ -998,7 +1288,21 @@ public class Dogear {
                 ui.area(w - 15, y, 12, 12, host.tr("copy_note"), (a, b, c) -> copyNote(n));
             }
         }
-        button(g, 4, bottom - 17, w - 6, "+ " + host.tr("new"), Theme.ACCENT, null, (a, b, c) -> newNote());
+        button(g, 4, bottom - 17, w - 6, "+ " + host.tr("new"), Theme.ACCENT, null, (mx, my, b) -> {
+            if (tab == 2 && sharedNames.size() > 1) {
+                showMenu(mx, my, () -> {
+                    List<Item> items = new ArrayList<>();
+                    for (String gid : sharedNames.keySet()) {
+                        final String g0 = gid;
+                        String who = peerName(gid);
+                        items.add(new Item(host.tr("share_with") + " " + (who == null ? "?" : who), 0, false, () -> newSharedNote(g0)));
+                    }
+                    return items;
+                });
+            } else {
+                newNote();
+            }
+        });
     }
 
     private void drawNote(Gfx g, Note n, int x, int top, int right, int h) {
@@ -1007,7 +1311,7 @@ public class Dogear {
         int cursorRow = -1;
         for (int i = 0; i < n.lines.size(); i++) {
             Line l = n.lines.get(i);
-            List<int[]> parts = Ui.wrap(g, l.text, Math.max(20, textWidth(g, n, i, x, right) - extra(g, l)));
+            List<int[]> parts = Ui.wrap(g, l.text, Math.max(20, textWidth(g, n, i, x, right) - extra(g, l) - g.width(authorPrefix(g, n, l))));
             for (int p = 0; p < parts.size(); p++) {
                 int[] s = parts.get(p);
                 if (editing && editLine == l && cursor >= s[0] && (cursor < s[1] || p == parts.size() - 1)) cursorRow = rows.size();
@@ -1071,17 +1375,20 @@ public class Dogear {
                 int cw = g.width(cnt), span = right - 12 - tx;
                 g.text(cnt, right - 12 - cw, y, l.done ? Theme.TABS[2] : Theme.FADED);
                 int bar = l.have <= 0 ? 0 : Math.min(span, span * l.have / Math.max(1, l.goal));
-                g.fill(tx, y + 9, tx + bar, y + 10, l.done ? Theme.TABS[2] : tab(n));
+                g.fill(tx + (row[1] == 0 ? g.width(authorPrefix(g, n, l)) : 0), y + 9, tx + bar, y + 10, l.done ? Theme.TABS[2] : tab(n));
             }
+            String prefix = authorPrefix(g, n, l);
+            int textX0 = row[1] == 0 ? tx + g.width(prefix) : tx;
+            if (row[1] == 0 && !prefix.isEmpty()) g.text(prefix, tx, y, Theme.GOLD);
             String part = l.text.substring(row[1], row[2]);
             if (l.text.isEmpty() && !(editing && editLine == l)) g.text(Ui.fit(g, host.tr("placeholder"), right - 12 - tx), tx, y, Theme.FADED);
-            g.text(part, tx, y, l.done ? Theme.FADED : Theme.TEXT);
-            if (l.done && !part.isEmpty()) g.fill(tx, y + 4, tx + g.width(part), y + 5, Theme.FADED);
+            g.text(part, textX0, y, l.done ? Theme.FADED : Theme.TEXT);
+            if (l.done && !part.isEmpty()) g.fill(textX0, y + 4, textX0 + g.width(part), y + 5, Theme.FADED);
             if (r == cursorRow && blink()) {
-                int cx = tx + g.width(l.text.substring(row[1], cursor));
+                int cx = textX0 + g.width(l.text.substring(row[1], cursor));
                 g.fill(cx, y - 1, cx + 1, y + 9, Theme.ACCENT);
             }
-            final int start = row[1], end = row[2], textX = tx;
+            final int start = row[1], end = row[2], textX = textX0;
             final String text = l.text;
             final float sc = win.scale;
             final int originX = win.x;
@@ -1175,6 +1482,13 @@ public class Dogear {
             l.add(item("copy_note", () -> copyNote(n)));
             l.add(new Item(host.tr("book_bigger") + "  " + Math.round(win.scale * 100) + "%", 0, true, () -> scaleBook(0.1f)));
             l.add(new Item(host.tr("book_smaller"), 0, true, () -> scaleBook(-0.1f)));
+            if (n.group != null) {
+                final String gid = n.group;
+                final String peer = n.peer;
+                l.add(new Item(host.tr("share_with") + " " + (peer == null ? "?" : peer), 0, true, () -> { }));
+                if (peer != null) l.add(item("share_remove", () -> removeParticipant(gid, peer)));
+                l.add(item("share_leave", () -> removeParticipant(gid, null)));
+            }
             l.add(new Item(host.tr("delete"), Theme.DANGER, false, () -> removeNote(n)));
             return l;
         });
@@ -1216,7 +1530,7 @@ public class Dogear {
             l.add(new Item(host.tr("opacity") + "  " + (n.alpha + 1) + "/4", 0, true, () -> { n.alpha = (n.alpha + 1) % 4; changed(n); }));
             l.add(toggle("collapse", n.collapsed, () -> { n.collapsed = !n.collapsed; changed(n); }));
             l.add(item("copy_note", () -> copyNote(n)));
-            l.add(item("open_in_book", () -> { globalTab = owner(n) == global; select(n); }));
+            l.add(item("open_in_book", () -> { tab = tabOf(n); select(n); }));
             l.add(new Item(host.tr("unpin"), Theme.DANGER, false, () -> togglePin(n)));
             return l;
         });
@@ -1440,7 +1754,7 @@ public class Dogear {
     }
 
     public boolean type(char c) {
-        if (quickMode || searching) {
+        if (quickMode || searching || sharing) {
             if (c < 32 || c == 127 || c == '§') return false;
             finsert(String.valueOf(c));
             return true;
@@ -1461,7 +1775,7 @@ public class Dogear {
     }
 
     public boolean key(Key k, boolean shift) {
-        if (quickMode || searching) return fieldKey(k);
+        if (quickMode || searching || sharing) return fieldKey(k);
         if (!editing) return false;
         String v = value();
         Note n = editNote;

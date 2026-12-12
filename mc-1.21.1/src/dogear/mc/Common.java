@@ -45,6 +45,21 @@ public final class Common {
 
     public static void leave() { wasDead = false; dogear().leaveWorld(); }
 
+    /** Общие заметки есть только на сервере с модом; в одиночке - только если мир открыт по сети (LAN/E4MC). */
+    public static boolean sharedAvailable() {
+        Minecraft mc = Minecraft.getInstance();
+        net.minecraft.server.MinecraftServer server = mc.getSingleplayerServer();
+        boolean localOpen = server == null || server.isPublished() || server.getPlayerList().getPlayerCount() > 1;
+        return platform != null && localOpen && platform.sharedAvailable();
+    }
+
+    public static void sharedSend(String json) {
+        if (platform != null && sharedAvailable()) platform.sharedSend(json);
+    }
+
+    /** Сообщение канала общих заметок с сервера пришло в главном потоке клиента. */
+    public static void onSharedMessage(String json) { dogear().onSharedMessage(json); }
+
     public static void tick() {
         Minecraft mc = Minecraft.getInstance();
         dogear().tick();

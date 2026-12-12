@@ -7,4 +7,6 @@ import net.minecraft.client.util.InputMappings;
 public interface Platform {
     Path configDir();
     InputMappings.Input boundKey(KeyBinding key);
+    boolean sharedAvailable();
+    void sharedSend(String json);
 }

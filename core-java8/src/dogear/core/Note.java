@@ -15,6 +15,9 @@ public class Note {
     public float scale = 0.75f;
     public int alpha = 2;
     public List<Line> lines = new ArrayList<>();
+    public String group;   // id общей (серверной) группы; null - личный блокнот
+    public String peer;    // имя второго участника общей группы для подписи в списке
+    public String creator; // ник создателя общего блокнота; показывается, пока в блокноте есть текст
 
     /** Сортировка по приоритету: пункт переезжает вместе с подпунктами, выполненные вниз. */
     public void sort() {
@@ -58,12 +61,17 @@ public class Note {
     }
 
     void fix() {
+        if (group != null && group.trim().isEmpty()) group = null;
+        if (peer != null && peer.trim().isEmpty()) peer = null;
+        if (creator != null && creator.trim().isEmpty()) creator = null;
         if (seen == null) seen = new ArrayList<>();
         if (title == null) title = "";
         if (lines == null) lines = new ArrayList<>();
         lines.removeIf(l -> l == null);
         for (Line l : lines) {
             if (l.text == null) l.text = "";
+            if (l.text.trim().isEmpty()) l.author = null;
+            else if (l.author != null && l.author.trim().isEmpty()) l.author = null;
             l.indent = Math.max(0, Math.min(2, l.indent));
             l.priority = Math.max(0, Math.min(3, l.priority));
             if (l.item != null && (l.item.isEmpty() || l.goal <= 0)) { l.item = null; l.goal = 0; }

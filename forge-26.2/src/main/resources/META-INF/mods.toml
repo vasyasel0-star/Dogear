@@ -15,11 +15,11 @@ modId="forge"
 mandatory=true
 versionRange="[65,)"
 ordering="NONE"
-side="CLIENT"
+side="BOTH"
 
 [[dependencies.dogear]]
 modId="minecraft"
 mandatory=true
 versionRange="[26.2,26.3)"
 ordering="NONE"
-side="CLIENT"
+side="BOTH"

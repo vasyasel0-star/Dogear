@@ -2,15 +2,18 @@ package dogear.fabric;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dogear.mc.Common;
+import dogear.mc.Net;
 import dogear.mc.Platform;
 import java.nio.file.Path;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
+import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.components.Button;
@@ -21,6 +24,17 @@ public class DogearFabric implements ClientModInitializer {
         Common.init(new Platform() {
             @Override public Path configDir() { return FabricLoader.getInstance().getConfigDir(); }
             @Override public InputConstants.Key boundKey(KeyMapping key) { return KeyBindingHelper.getBoundKeyOf(key); }
+            @Override public boolean sharedAvailable() { return ClientPlayNetworking.canSend(Net.CHANNEL); }
+            @Override public void sharedSend(String json) {
+                if (!ClientPlayNetworking.canSend(Net.CHANNEL)) return;
+                net.minecraft.network.FriendlyByteBuf buf = PacketByteBufs.create();
+                buf.writeUtf(json, 32767);
+                ClientPlayNetworking.send(Net.CHANNEL, buf);
+            }
+        });
+        ClientPlayNetworking.registerGlobalReceiver(Net.CHANNEL, (client, handler, buf, sender) -> {
+            String json = buf.readUtf(32767);
+            client.execute(() -> Common.onSharedMessage(json));
         });
         KeyBindingHelper.registerKeyBinding(Common.OPEN);
         KeyBindingHelper.registerKeyBinding(Common.HIDE);

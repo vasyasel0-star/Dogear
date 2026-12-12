@@ -2,6 +2,7 @@ package dogear.core;
 
 public class Line {
     public String text = "";
+    public String author;   // ник автора строки в общих блокнотах; не редактируется, пустой текст - без автора
     public boolean done;
     public int priority;   // 0 нет, 1 низкий, 2 средний, 3 высокий
     public int indent;     // 0..2

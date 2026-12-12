@@ -7,8 +7,8 @@
   "name": "Dogear",
   "description": "Notebook with checklists, item goals, quick notes, search, bookmarks, drafts and on-screen widgets.",
   "license": "All Rights Reserved",
-  "environment": "client",
   "entrypoints": {
+    "main": ["dogear.fabric.DogearFabricServer"],
     "client": ["dogear.fabric.DogearFabric"],
     "modmenu": ["dogear.fabric.DogearModMenu"]
   },

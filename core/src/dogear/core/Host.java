@@ -21,6 +21,12 @@ public interface Host {
     String resolveItem(String text);
     /** Короткое сообщение над панелью предметов. */
     void message(String text);
+    /** Имя текущего игрока или null. */
+    default String playerName() { return null; }
+    /** Есть ли на сервере общий канал (мод установлен на сервере). */
+    default boolean sharedAvailable() { return false; }
+    /** Отправить сообщение канала общих заметок на сервер (Shared.encode). */
+    default void sendShared(String json) { }
     /** Новые структуры рядом с игроком: {уникальный ключ, название, «XYZ x y z (мир)»}. Пусто, если узнать нельзя (например, на сервере). */
     default java.util.List<String[]> discoveries() { return java.util.List.of(); }
 }

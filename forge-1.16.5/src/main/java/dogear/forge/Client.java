@@ -4,6 +4,7 @@ import dogear.mc.BookScreen;
 import dogear.mc.Common;
 import dogear.mc.Platform;
 import java.nio.file.Path;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screen.IngameMenuScreen;
 import net.minecraft.client.gui.widget.button.Button;
 import net.minecraft.client.settings.KeyBinding;
@@ -29,6 +30,13 @@ final class Client {
         Common.init(new Platform() {
             @Override public Path configDir() { return FMLPaths.CONFIGDIR.get(); }
             @Override public InputMappings.Input boundKey(KeyBinding key) { return key.getKey(); }
+            @Override public boolean sharedAvailable() {
+                return ForgeNet.CHANNEL != null && Minecraft.getInstance().getConnection() != null;
+            }
+            @Override public void sharedSend(String json) {
+                if (!sharedAvailable()) return;
+                try { ForgeNet.sendToServer(json); } catch (Exception ignored) { }
+            }
         });
         ModLoadingContext.get().registerExtensionPoint(ExtensionPoint.CONFIGGUIFACTORY,
                 () -> (mc, parent) -> new BookScreen(parent, 2));
