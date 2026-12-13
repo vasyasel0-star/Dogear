@@ -25,7 +25,7 @@ public final class ServerShared {
     private static Path storeDir;
 
     private static synchronized SharedStore storeFor(ServerPlayer player) {
-        Path dir = player.getServer().getWorldPath(LevelResource.ROOT).resolve("dogear").resolve("shared");
+        Path dir = serverOf(player).getWorldPath(LevelResource.ROOT).resolve("dogear").resolve("shared");
         if (store == null || !dir.equals(storeDir)) {
             store = new SharedStore(dir);
             storeDir = dir;
@@ -37,7 +37,7 @@ public final class ServerShared {
     public static void onJoin(ServerPlayer player, Sender send) {
         SharedStore st = storeFor(player);
         String uuid = player.getUUID().toString();
-        st.touchName(uuid, player.getGameProfile().getName());
+        st.touchName(uuid, player.getGameProfile().name());
         sendPending(player, send, st, uuid);
         sendGroups(player, send, st, uuid);
     }
@@ -47,7 +47,7 @@ public final class ServerShared {
         if (m == null || m.type == null) return;
         SharedStore st = storeFor(sender);
         String uuid = sender.getUUID().toString();
-        String name = sender.getGameProfile().getName();
+        String name = sender.getGameProfile().name();
         if ("hello".equals(m.type)) {
             onJoin(sender, send);
         } else if ("share".equals(m.type)) {
@@ -94,7 +94,7 @@ public final class ServerShared {
             return;
         }
         String targetUuid = target.getUUID().toString();
-        String targetActual = target.getGameProfile().getName();
+        String targetActual = target.getGameProfile().name();
         if (st.get(Shared.pairId(uuid, targetUuid)) != null) {
             send.send(sender, Shared.info("already", targetActual));
             return;
@@ -111,7 +111,7 @@ public final class ServerShared {
     public static void answerInvite(ServerPlayer player, boolean accept, Sender send) {
         SharedStore st = storeFor(player);
         String uuid = player.getUUID().toString();
-        String name = player.getGameProfile().getName();
+        String name = player.getGameProfile().name();
         Shared.Invite inv = st.inviteFor(uuid);
         if (inv == null) {
             chat(player, "[Dogear] Нет активных приглашений в общий блокнот.");
@@ -206,17 +206,21 @@ public final class ServerShared {
         send.send(player, Shared.encode(out));
     }
 
+    private static net.minecraft.server.MinecraftServer serverOf(ServerPlayer p) {
+        return ((net.minecraft.server.level.ServerLevel) p.level()).getServer();
+    }
+
     private static ServerPlayer online(ServerPlayer from, String uuid) {
         try {
-            return from.getServer().getPlayerList().getPlayer(UUID.fromString(uuid));
+            return serverOf(from).getPlayerList().getPlayer(UUID.fromString(uuid));
         } catch (Exception e) {
             return null;
         }
     }
 
     private static ServerPlayer onlineByName(ServerPlayer from, String name) {
-        for (ServerPlayer p : from.getServer().getPlayerList().getPlayers()) {
-            if (p.getGameProfile().getName().equalsIgnoreCase(name)) return p;
+        for (ServerPlayer p : serverOf(from).getPlayerList().getPlayers()) {
+            if (p.getGameProfile().name().equalsIgnoreCase(name)) return p;
         }
         return null;
     }

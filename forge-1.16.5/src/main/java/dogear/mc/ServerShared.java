@@ -139,7 +139,7 @@ public final class ServerShared {
     }
 
     private static void chat(ServerPlayerEntity player, String text) {
-        player.sendMessage(new StringTextComponent(text));
+        player.sendMessage(new StringTextComponent(text), new java.util.UUID(0L, 0L));
     }
 
     private static void remove(ServerPlayerEntity sender, Sender send, SharedStore st, String uuid, String name, Shared.Msg m) {

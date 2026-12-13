@@ -8,7 +8,7 @@ public final class SharedPacket {
 
     public SharedPacket(String data) { this.data = data; }
 
-    public static void encode(SharedPacket p, FriendlyByteBuf buf) { buf.writeUtf8(p.data, 32767); }
+    public static void encode(SharedPacket p, FriendlyByteBuf buf) { buf.writeUtf(p.data, 32767); }
 
-    public static SharedPacket decode(FriendlyByteBuf buf) { return new SharedPacket(buf.readUtf8(32767)); }
+    public static SharedPacket decode(FriendlyByteBuf buf) { return new SharedPacket(buf.readUtf(32767)); }
 }

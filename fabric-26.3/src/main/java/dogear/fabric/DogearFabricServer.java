@@ -17,8 +17,8 @@ public class DogearFabricServer implements ModInitializer {
     @Override public void onInitialize() {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> dispatcher.register(
                 Commands.literal("dogear")
-                        .then(Commands.literal("yes").executes(ctx -> { ServerShared.answerInvite(ctx.getSource().getPlayerOrThrow(), true, SENDER); return 1; }))
-                        .then(Commands.literal("no").executes(ctx -> { ServerShared.answerInvite(ctx.getSource().getPlayerOrThrow(), false, SENDER); return 1; }))));
+                        .then(Commands.literal("yes").executes(ctx -> { ServerShared.answerInvite(ctx.getSource().getPlayerOrException(), true, SENDER); return 1; }))
+                        .then(Commands.literal("no").executes(ctx -> { ServerShared.answerInvite(ctx.getSource().getPlayerOrException(), false, SENDER); return 1; }))));
         ServerPlayNetworking.registerGlobalReceiver(SharedPayload.TYPE, (payload, context) ->
                 context.server().execute(() -> ServerShared.handle(context.player(), payload.data, SENDER)));
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->

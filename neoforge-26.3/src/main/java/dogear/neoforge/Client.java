@@ -21,7 +21,7 @@ import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 
 final class Client {
     private Client() {}
@@ -35,7 +35,7 @@ final class Client {
             @Override public boolean sharedAvailable() { return Minecraft.getInstance().getConnection() != null; }
             @Override public void sharedSend(String json) {
                 if (!sharedAvailable()) return;
-                try { PacketDistributor.sendToServer(new SharedPayload(json)); } catch (Exception ignored) { }
+                try { ClientPacketDistributor.sendToServer(new SharedPayload(json)); } catch (Exception ignored) { }
             }
         });
         container.registerExtensionPoint(IConfigScreenFactory.class,

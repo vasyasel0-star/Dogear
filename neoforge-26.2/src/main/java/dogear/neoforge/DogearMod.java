@@ -30,8 +30,8 @@ public class DogearMod {
         });
         NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent e) -> e.getDispatcher().register(
                 Commands.literal("dogear")
-                        .then(Commands.literal("yes").executes(ctx -> { ServerShared.answerInvite(ctx.getSource().getPlayerOrThrow(), true, SENDER); return 1; }))
-                        .then(Commands.literal("no").executes(ctx -> { ServerShared.answerInvite(ctx.getSource().getPlayerOrThrow(), false, SENDER); return 1; }))));
-        if (FMLEnvironment.dist == Dist.CLIENT) Client.init(modBus, container);
+                        .then(Commands.literal("yes").executes(ctx -> { ServerShared.answerInvite(ctx.getSource().getPlayerOrException(), true, SENDER); return 1; }))
+                        .then(Commands.literal("no").executes(ctx -> { ServerShared.answerInvite(ctx.getSource().getPlayerOrException(), false, SENDER); return 1; }))));
+        if (FMLEnvironment.getDist() == Dist.CLIENT) Client.init(modBus, container);
     }
 }

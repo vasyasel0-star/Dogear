@@ -93,7 +93,7 @@ final class McHost implements Host {
 
     @Override public String playerName() {
         Minecraft mc = Minecraft.getInstance();
-        return mc.player == null ? null : mc.player.getGameProfile().getName();
+        return mc.player == null ? null : mc.player.getGameProfile().name();
     }
 
     @Override public boolean sharedAvailable() { return Common.sharedAvailable(); }

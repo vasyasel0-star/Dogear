@@ -3,7 +3,7 @@ package dogear.fabric;
 import dogear.mc.Net;
 import dogear.mc.ServerShared;
 import net.fabricmc.api.ModInitializer;
-import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.command.v1.CommandRegistrationCallback;
 import net.minecraft.commands.Commands;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -20,7 +20,7 @@ public class DogearFabricServer implements ModInitializer {
     };
 
     @Override public void onInitialize() {
-        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> dispatcher.register(
+        CommandRegistrationCallback.EVENT.register((dispatcher, dedicated) -> dispatcher.register(
                 Commands.literal("dogear")
                         .then(Commands.literal("yes").executes(ctx -> { ServerShared.answerInvite(ctx.getSource().getPlayerOrException(), true, SENDER); return 1; }))
                         .then(Commands.literal("no").executes(ctx -> { ServerShared.answerInvite(ctx.getSource().getPlayerOrException(), false, SENDER); return 1; }))));
@@ -28,7 +28,10 @@ public class DogearFabricServer implements ModInitializer {
             String json = buf.readUtf(32767);
             server.execute(() -> ServerShared.handle(player, json, SENDER));
         });
-        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
-                server.execute(() -> ServerShared.onJoin(handler.getPlayer(), SENDER)));
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> server.execute(() -> {
+            for (net.minecraft.server.level.ServerPlayer p : server.getPlayerList().getPlayers()) {
+                if (p.connection == handler) { ServerShared.onJoin(p, SENDER); break; }
+            }
+        }));
     }
 }

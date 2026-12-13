@@ -4,7 +4,6 @@ import com.mojang.blaze3d.platform.InputConstants;
 import dogear.mc.BookScreen;
 import dogear.mc.Common;
 import dogear.mc.Platform;
-import dogear.mc.SharedPayload;
 import java.nio.file.Path;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.KeyMapping;
@@ -19,7 +18,6 @@ import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.fml.loading.FMLPaths;
-import net.minecraftforge.network.PacketDistributor;
 
 final class Client {
     private Client() {}
@@ -30,10 +28,13 @@ final class Client {
         Common.init(new Platform() {
             @Override public Path configDir() { return FMLPaths.CONFIGDIR.get(); }
             @Override public InputConstants.Key boundKey(KeyMapping key) { return key.getKey(); }
-            @Override public boolean sharedAvailable() { return Minecraft.getInstance().getConnection() != null; }
+            @Override public boolean sharedAvailable() {
+                var conn = Minecraft.getInstance().getConnection();
+                return conn != null && ForgeNet.remotePresent(conn.getConnection());
+            }
             @Override public void sharedSend(String json) {
                 if (!sharedAvailable()) return;
-                try { PacketDistributor.sendToServer(new SharedPayload(json)); } catch (Exception ignored) { }
+                try { ForgeNet.sendToServer(json); } catch (Exception ignored) { }
             }
         });
         // кнопка «Настройки» в списке модов
